@@ -355,8 +355,8 @@ kbd {
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
-  opacity: 0.62;
-  filter: saturate(1.1) contrast(1.08);
+  opacity: 0.95;
+  filter: contrast(1.04) saturate(1.05);
   pointer-events: none;
   display: none;
 }
@@ -558,12 +558,31 @@ kbd {
 }
 
 .stage-overlay.camera-preview {
-  background: rgba(4, 7, 18, 0.28);
-  backdrop-filter: blur(2px);
+  align-items: flex-end;
+  padding-bottom: 18px;
+  background: transparent;
+  backdrop-filter: none;
 }
 
 .stage-overlay.camera-preview .overlay-card {
-  background: linear-gradient(160deg, rgba(16, 26, 60, 0.78), rgba(9, 14, 34, 0.8));
+  max-width: 620px;
+  padding: 14px 18px;
+  background: linear-gradient(160deg, rgba(16, 26, 60, 0.82), rgba(9, 14, 34, 0.84));
+  backdrop-filter: blur(8px);
+}
+
+.stage-overlay.camera-preview .overlay-icon-ring,
+.stage-overlay.camera-preview .overlay-desc {
+  display: none;
+}
+
+.stage-overlay.camera-preview .overlay-title {
+  font-size: 1.05rem;
+  margin-bottom: 10px;
+}
+
+.stage-overlay.camera-preview .difficulty-group {
+  margin-bottom: 10px;
 }
 
 .overlay-card {

@@ -797,7 +797,12 @@ function drawBackgroundTunnel(dt) {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
   } else {
-    ctx.fillStyle = 'rgba(8, 12, 30, 0.24)';
+    // 體感模式保持畫面完全通透，僅清畫布並加上極淡邊緣暗角以凸顯 UI 與牆壁
+    ctx.clearRect(0, 0, w, h);
+    const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.25, w * 0.5, h * 0.5, w * 0.72);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(4, 8, 22, 0.28)');
+    ctx.fillStyle = vig;
     ctx.fillRect(0, 0, w, h);
   }
 
@@ -861,23 +866,25 @@ function drawBackgroundTunnel(dt) {
   state.gridOffset = (state.gridOffset + dt * gridSpeed) % 1;
 
   ctx.save();
-  // 跑道底面
-  const runwayGrad = ctx.createLinearGradient(0, vy, 0, h);
-  runwayGrad.addColorStop(0, 'rgba(18, 42, 104, 0.65)');
-  runwayGrad.addColorStop(0.5, 'rgba(14, 28, 72, 0.8)');
-  runwayGrad.addColorStop(1, 'rgba(8, 16, 40, 0.92)');
-  ctx.fillStyle = runwayGrad;
-  ctx.beginPath();
-  ctx.moveTo(vx - w * 0.16, vy);
-  ctx.lineTo(vx + w * 0.16, vy);
-  ctx.lineTo(w * 1.02, h);
-  ctx.lineTo(-w * 0.02, h);
-  ctx.closePath();
-  ctx.fill();
+  // 跑道底面（體感模式下完全不遮擋真實攝影機畫面，只保留透視線條）
+  if (state.mode !== 'camera') {
+    const runwayGrad = ctx.createLinearGradient(0, vy, 0, h);
+    runwayGrad.addColorStop(0, 'rgba(18, 42, 104, 0.65)');
+    runwayGrad.addColorStop(0.5, 'rgba(14, 28, 72, 0.8)');
+    runwayGrad.addColorStop(1, 'rgba(8, 16, 40, 0.92)');
+    ctx.fillStyle = runwayGrad;
+    ctx.beginPath();
+    ctx.moveTo(vx - w * 0.16, vy);
+    ctx.lineTo(vx + w * 0.16, vy);
+    ctx.lineTo(w * 1.02, h);
+    ctx.lineTo(-w * 0.02, h);
+    ctx.closePath();
+    ctx.fill();
+  }
 
   // 跑道兩側黃黑警戒邊條
-  ctx.strokeStyle = 'rgba(255, 214, 10, 0.72)';
-  ctx.lineWidth = 4;
+  ctx.strokeStyle = state.mode === 'camera' ? 'rgba(255, 214, 10, 0.45)' : 'rgba(255, 214, 10, 0.72)';
+  ctx.lineWidth = state.mode === 'camera' ? 2.5 : 4;
   ctx.beginPath();
   ctx.moveTo(vx - w * 0.16, vy);
   ctx.lineTo(-w * 0.02, h);
@@ -888,7 +895,7 @@ function drawBackgroundTunnel(dt) {
   // 放射狀輔助線
   const rays = 8;
   ctx.lineWidth = 1.25;
-  ctx.strokeStyle = 'rgba(0, 229, 255, 0.22)';
+  ctx.strokeStyle = state.mode === 'camera' ? 'rgba(0, 229, 255, 0.12)' : 'rgba(0, 229, 255, 0.22)';
   for (let i = -rays; i <= rays; i++) {
     const topX = vx + (i / rays) * w * 0.16;
     const bottomX = vx + (i / rays) * w * 0.52;
@@ -903,9 +910,10 @@ function drawBackgroundTunnel(dt) {
     const t = ((i + state.gridOffset) / 8) ** 2.1;
     const y = vy + (h - vy) * t;
     const halfSpan = w * 0.16 + t * (w * 0.36);
+    const alphaScale = state.mode === 'camera' ? 0.5 : 1;
     ctx.strokeStyle = i % 2 === 0
-      ? `rgba(0, 229, 255, ${0.14 + t * 0.34})`
-      : `rgba(255, 214, 10, ${0.1 + t * 0.22})`;
+      ? `rgba(0, 229, 255, ${(0.14 + t * 0.34) * alphaScale})`
+      : `rgba(255, 214, 10, ${(0.1 + t * 0.22) * alphaScale})`;
     ctx.lineWidth = 1.5 + t * 2;
     ctx.beginPath();
     ctx.moveTo(vx - halfSpan, y);
@@ -913,10 +921,25 @@ function drawBackgroundTunnel(dt) {
     ctx.stroke();
   }
 
+  // 體感模式站位導引虛線（幫助玩家一眼確認自己是否置中）
+  if (state.mode === 'camera') {
+    const guideX = state.baseline ? state.baseline.centerX * w : w * 0.5;
+    ctx.save();
+    ctx.setLineDash([8, 8]);
+    ctx.strokeStyle = state.latestLandmarks ? 'rgba(0, 230, 118, 0.45)' : 'rgba(255, 214, 10, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(guideX, h * 0.12);
+    ctx.lineTo(guideX, h * 0.94);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // 舞台地平線亮光
   const horizonGrad = ctx.createRadialGradient(vx, vy, 8, vx, vy, w * 0.42);
-  horizonGrad.addColorStop(0, 'rgba(255, 214, 10, 0.28)');
-  horizonGrad.addColorStop(0.45, 'rgba(0, 229, 255, 0.18)');
+  const hAlpha = state.mode === 'camera' ? 0.35 : 1;
+  horizonGrad.addColorStop(0, `rgba(255, 214, 10, ${0.28 * hAlpha})`);
+  horizonGrad.addColorStop(0.45, `rgba(0, 229, 255, ${0.18 * hAlpha})`);
   horizonGrad.addColorStop(1, 'rgba(0, 229, 255, 0)');
   ctx.fillStyle = horizonGrad;
   ctx.fillRect(0, 0, w, h);
@@ -1376,8 +1399,13 @@ function drawWall(wall, isNearest) {
   wallCtx.stroke();
   wallCtx.restore();
 
-  // 5) 繪製到主畫布
+  // 5) 繪製到主畫布（體感模式下牆面略為半透明，方便看清自己的位置與姿勢）
+  ctx.save();
+  if (state.mode === 'camera') {
+    ctx.globalAlpha = 0.84;
+  }
   ctx.drawImage(wallBuffer, cx - bcx, cy - bcy);
+  ctx.restore();
 
   // 6) 牆面頂部綜藝立體貼紙銘牌
   if (scale > 0.3) {
