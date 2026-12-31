@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Motion Wall Dodge</title>
+
+  <!-- Google Fonts：科技感英文字體與繁體中文字體 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;700;900&display=swap" rel="stylesheet" />
+
+  <!-- Font Awesome 6 圖示庫（全站統一使用） -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- 背景裝飾光暈 -->
+  <div class="bg-orb orb-1" aria-hidden="true"></div>
+  <div class="bg-orb orb-2" aria-hidden="true"></div>
+  <div class="bg-grid" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- 頁首標題與快捷操作 -->
+    <header class="site-header">
+      <div class="brand-group">
+        <div class="brand-badge" aria-hidden="true">
+          <i class="fa-solid fa-person-running"></i>
+        </div>
+        <div>
+          <h1 class="site-title">Motion Wall Dodge</h1>
+          <p class="site-subtitle">
+            <i class="fa-solid fa-bolt"></i>
+            閃避飛來的牆壁與姿勢挑戰
+          </p>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button id="btnModeToggle" class="icon-pill-btn" type="button" title="切換操控模式">
+          <i class="fa-solid fa-video"></i>
+          <span id="modeLabel">體感模式</span>
+        </button>
+        <button id="btnSoundToggle" class="icon-circle-btn" type="button" title="音效開關" aria-label="音效開關">
+          <i id="soundIcon" class="fa-solid fa-volume-high"></i>
+        </button>
+        <button id="btnHelpToggle" class="icon-circle-btn" type="button" title="玩法說明" aria-label="玩法說明">
+          <i class="fa-solid fa-circle-question"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- 主要遊戲區域 -->
+    <main class="game-main">
+      <!-- HUD 狀態列 -->
+      <section class="hud-bar" aria-label="遊戲數據狀態">
+        <div class="hud-card">
+          <span class="hud-label"><i class="fa-solid fa-trophy"></i> 分數</span>
+          <span id="hudScore" class="hud-value">0</span>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label"><i class="fa-solid fa-crown"></i> 最高</span>
+          <span id="hudBest" class="hud-value">0</span>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label"><i class="fa-solid fa-fire"></i> 連擊</span>
+          <span id="hudCombo" class="hud-value accent-combo">x0</span>
+        </div>
+        <div class="hud-card">
+          <span class="hud-label"><i class="fa-solid fa-gauge-high"></i> 等級</span>
+          <span id="hudLevel" class="hud-value">LV.1</span>
+        </div>
+        <div class="hud-card hud-lives-card">
+          <span class="hud-label"><i class="fa-solid fa-shield-heart"></i> 生命</span>
+          <span id="hudLives" class="hud-lives" aria-live="polite">
+            <i class="fa-solid fa-heart life-icon active"></i>
+            <i class="fa-solid fa-heart life-icon active"></i>
+            <i class="fa-solid fa-heart life-icon active"></i>
+          </span>
+        </div>
+      </section>
+
+      <!-- 遊戲舞台容器 -->
+      <section class="stage-wrapper">
+        <div id="stageFrame" class="stage-frame">
+          <!-- 視訊層（鏡像顯示，僅體感模式使用） -->
+          <video id="webcamVideo" class="webcam-video" playsinline muted autoplay></video>
+          <!-- 主遊戲畫布（牆壁透視、骨架、粒子、特效） -->
+          <canvas id="gameCanvas" class="game-canvas"></canvas>
+
+          <!-- 頂部目標姿勢提示膠囊 -->
+          <div id="targetBanner" class="target-banner hidden" aria-live="polite">
+            <div class="target-icon-box">
+              <i id="targetIcon" class="fa-solid fa-arrows-left-right"></i>
+            </div>
+            <div class="target-text-box">
+              <span class="target-kicker">即將來襲</span>
+              <strong id="targetTitle" class="target-title">向左閃避</strong>
+            </div>
+            <div id="poseStatusBadge" class="pose-status-badge pending">
+              <i class="fa-solid fa-crosshairs"></i>
+              <span id="poseStatusText">調整中</span>
+            </div>
+          </div>
+
+          <!-- 即時倒數 / 判定回饋文字 -->
+          <div id="feedbackOverlay" class="feedback-overlay hidden" aria-live="assertive"></div>
+
+          <!-- 攝影機狀態小標籤 -->
+          <div id="camStatusChip" class="cam-status-chip">
+            <i id="camStatusIcon" class="fa-solid fa-keyboard"></i>
+            <span id="camStatusText">待命（支援鍵盤／體感）</span>
+          </div>
+
+          <!-- 遊戲內暫停/校準按鈕 -->
+          <div id="inGameControls" class="in-game-controls hidden">
+            <button id="btnCalibrate" class="stage-mini-btn hidden" type="button" title="重新校準站姿">
+              <i class="fa-solid fa-person-rays"></i>
+              <span>校準</span>
+            </button>
+            <button id="btnPause" class="stage-mini-btn" type="button" title="暫停遊戲">
+              <i id="pauseIcon" class="fa-solid fa-pause"></i>
+              <span id="pauseText">暫停</span>
+            </button>
+            <button id="btnQuit" class="stage-mini-btn danger" type="button" title="返回選單">
+              <i class="fa-solid fa-stop"></i>
+              <span>結束</span>
+            </button>
+          </div>
+
+          <!-- 待機 / 開始畫面覆蓋層 -->
+          <div id="startOverlay" class="stage-overlay">
+            <div class="overlay-card">
+              <div class="overlay-icon-ring">
+                <i class="fa-solid fa-person-walking-arrow-right"></i>
+              </div>
+              <h2 class="overlay-title">準備迎接姿勢牆壁挑戰</h2>
+              <p class="overlay-desc">
+                迎面飛來的能量牆壁上有專屬缺口，請在撞上前做出正確的閃避或姿勢！
+              </p>
+
+              <!-- 難度選擇 -->
+              <div class="difficulty-group" role="group" aria-label="選擇遊戲難度">
+                <button class="diff-btn" data-diff="easy" type="button">
+                  <i class="fa-solid fa-seedling"></i>
+                  <span>輕鬆</span>
+                </button>
+                <button class="diff-btn active" data-diff="normal" type="button">
+                  <i class="fa-solid fa-bolt"></i>
+                  <span>標準</span>
+                </button>
+                <button class="diff-btn" data-diff="hard" type="button">
+                  <i class="fa-solid fa-skull"></i>
+                  <span>極限</span>
+                </button>
+              </div>
+
+              <!-- 開始按鈕 -->
+              <div class="start-actions">
+                <button id="btnStartCamera" class="btn-primary" type="button">
+                  <i class="fa-solid fa-camera"></i>
+                  <span>體感攝影機開始</span>
+                </button>
+                <button id="btnStartKeyboard" class="btn-secondary" type="button">
+                  <i class="fa-solid fa-gamepad"></i>
+                  <span>鍵盤／觸控開始</span>
+                </button>
+              </div>
+
+              <p id="cameraNotice" class="camera-notice hidden">
+                <i class="fa-solid fa-circle-info"></i>
+                <span id="cameraNoticeText"></span>
+              </p>
+            </div>
+          </div>
+
+          <!-- 暫停畫面覆蓋層 -->
+          <div id="pauseOverlay" class="stage-overlay hidden">
+            <div class="overlay-card compact">
+              <div class="overlay-icon-ring pause-ring">
+                <i class="fa-solid fa-circle-pause"></i>
+              </div>
+              <h2 class="overlay-title">遊戲已暫停</h2>
+              <p class="overlay-desc">深呼吸調整一下姿勢，隨時可以繼續挑戰！</p>
+              <div class="start-actions">
+                <button id="btnResume" class="btn-primary" type="button">
+                  <i class="fa-solid fa-play"></i>
+                  <span>繼續遊戲</span>
+                </button>
+                <button id="btnRestartFromPause" class="btn-secondary" type="button">
+                  <i class="fa-solid fa-rotate-right"></i>
+                  <span>重新開始</span>
+                </button>
+                <button id="btnQuitFromPause" class="btn-secondary" type="button">
+                  <i class="fa-solid fa-house"></i>
+                  <span>返回選單</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 結束結算畫面覆蓋層 -->
+          <div id="gameOverOverlay" class="stage-overlay hidden">
+            <div class="overlay-card">
+              <div class="overlay-icon-ring gameover-ring">
+                <i class="fa-solid fa-flag-checkered"></i>
+              </div>
+              <h2 class="overlay-title">挑戰結束</h2>
+              <div class="result-grid">
+                <div class="result-item">
+                  <i class="fa-solid fa-trophy"></i>
+                  <span class="result-label">本次分數</span>
+                  <strong id="finalScore" class="result-value">0</strong>
+                </div>
+                <div class="result-item">
+                  <i class="fa-solid fa-fire"></i>
+                  <span class="result-label">最高連擊</span>
+                  <strong id="finalMaxCombo" class="result-value">0</strong>
+                </div>
+                <div class="result-item">
+                  <i class="fa-solid fa-cube"></i>
+                  <span class="result-label">通過牆數</span>
+                  <strong id="finalCleared" class="result-value">0</strong>
+                </div>
+              </div>
+              <p id="newRecordBadge" class="new-record-badge hidden">
+                <i class="fa-solid fa-star"></i> 恭喜刷新最高紀錄！
+              </p>
+              <div class="start-actions">
+                <button id="btnPlayAgain" class="btn-primary" type="button">
+                  <i class="fa-solid fa-rotate-right"></i>
+                  <span>再玩一局</span>
+                </button>
+                <button id="btnBackMenu" class="btn-secondary" type="button">
+                  <i class="fa-solid fa-house"></i>
+                  <span>返回主選單</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 觸控／鍵盤模擬按鈕列（適合手機與無攝影機玩家） -->
+        <div id="touchControls" class="touch-controls">
+          <div class="pose-pad">
+            <button class="pad-btn" data-pose="LEFT" type="button">
+              <i class="fa-solid fa-arrow-left"></i>
+              <span>左閃</span>
+              <kbd>A / ←</kbd>
+            </button>
+            <button class="pad-btn" data-pose="RIGHT" type="button">
+              <i class="fa-solid fa-arrow-right"></i>
+              <span>右閃</span>
+              <kbd>D / →</kbd>
+            </button>
+            <button class="pad-btn" data-pose="DUCK" type="button">
+              <i class="fa-solid fa-arrow-down"></i>
+              <span>蹲下</span>
+              <kbd>S / ↓</kbd>
+            </button>
+            <button class="pad-btn" data-pose="HANDS_UP" type="button">
+              <i class="fa-solid fa-hands-clapping"></i>
+              <span>舉雙手</span>
+              <kbd>W / ↑</kbd>
+            </button>
+            <button class="pad-btn" data-pose="T_POSE" type="button">
+              <i class="fa-solid fa-child-reaching"></i>
+              <span>T 字展臂</span>
+              <kbd>T / 空白</kbd>
+            </button>
+            <button class="pad-btn" data-pose="LEFT_UP" type="button">
+              <i class="fa-solid fa-hand-point-up"></i>
+              <span>舉左手</span>
+              <kbd>Q</kbd>
+            </button>
+            <button class="pad-btn" data-pose="RIGHT_UP" type="button">
+              <i class="fa-solid fa-hand-point-up fa-flip-horizontal"></i>
+              <span>舉右手</span>
+              <kbd>E</kbd>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 姿勢圖鑑卡片區 -->
+      <section class="guide-section" aria-label="姿勢挑戰圖鑑">
+        <div class="section-heading">
+          <i class="fa-solid fa-list-check"></i>
+          <h2>姿勢挑戰圖鑑</h2>
+        </div>
+        <div class="pose-cards-grid">
+          <article class="pose-card">
+            <i class="fa-solid fa-arrow-left pose-card-icon cyan"></i>
+            <h3>向左閃避</h3>
+            <p>身體往左側移動，避開右側高牆。</p>
+          </article>
+          <article class="pose-card">
+            <i class="fa-solid fa-arrow-right pose-card-icon blue"></i>
+            <h3>向右閃避</h3>
+            <p>身體往右側移動，避開左側高牆。</p>
+          </article>
+          <article class="pose-card">
+            <i class="fa-solid fa-arrow-down pose-card-icon amber"></i>
+            <h3>蹲下閃避</h3>
+            <p>降低重心彎腰蹲下，鑽過上方橫樑。</p>
+          </article>
+          <article class="pose-card">
+            <i class="fa-solid fa-hands-clapping pose-card-icon pink"></i>
+            <h3>雙手高舉</h3>
+            <p>雙手高舉過頭，穿過上方狹長缺口。</p>
+          </article>
+          <article class="pose-card">
+            <i class="fa-solid fa-child-reaching pose-card-icon purple"></i>
+            <h3>T 字展臂</h3>
+            <p>雙臂水平張開，與肩膀成一字型。</p>
+          </article>
+          <article class="pose-card">
+            <i class="fa-solid fa-hand-point-up pose-card-icon green"></i>
+            <h3>單手高舉</h3>
+            <p>依照提示高舉左手或右手通過關卡。</p>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <!-- 玩法說明彈窗 -->
+    <div id="helpModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle">
+      <div class="modal-card">
+        <button id="btnCloseHelp" class="modal-close-btn" type="button" aria-label="關閉說明">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <h2 id="helpModalTitle" class="modal-title">
+          <i class="fa-solid fa-gamepad"></i> 玩法與體感指南
+        </h2>
+        <ul class="help-list">
+          <li>
+            <i class="fa-solid fa-video"></i>
+            <span><strong>體感攝影機模式：</strong>退後約 1.5～2 公尺，讓上半身與雙手完整進入畫面，系統會即時繪製霓虹骨架並偵測姿勢。</span>
+          </li>
+          <li>
+            <i class="fa-solid fa-keyboard"></i>
+            <span><strong>鍵盤／觸控模式：</strong>使用 <code>A/D</code>（左右）、<code>S</code>（蹲下）、<code>W</code>（舉雙手）、<code>T/Space</code>（T 字展臂）、<code>Q/E</code>（舉左/右手），或直接點擊下方按鈕。</span>
+          </li>
+          <li>
+            <i class="fa-solid fa-person-rays"></i>
+            <span><strong>站姿校準：</strong>體感模式下可隨時點擊舞台右上角「校準」按鈕，重新紀錄你的自然站立位置與肩寬。</span>
+          </li>
+          <li>
+            <i class="fa-solid fa-fire"></i>
+            <span><strong>連擊加分：</strong>連續成功通過牆壁會提升 Combo 倍率與分數，隨著等級提高，牆壁飛行速度與挑戰多樣性都會上升！</span>
+          </li>
+          <li>
+            <i class="fa-solid fa-shield-halved"></i>
+            <span><strong>隱私安全：</strong>攝影機影像僅在您的瀏覽器本機端進行即時運算，不會上傳至任何伺服器。</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- 頁尾版權與 FB 粉絲專頁 -->
+    <footer class="site-footer">
+      <div class="social-links">
+        <a
+          class="fb-link"
+          href="https://www.facebook.com/happyliyuchilltiger/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="快樂鯉魚秋老虎 Facebook 粉絲專頁"
+          title="快樂鯉魚秋老虎 Facebook 粉絲專頁"
+        >
+          <i class="fa-brands fa-facebook"></i>
+          <span>快樂鯉魚秋老虎</span>
+        </a>
+      </div>
+      <p class="copyright-text">Copyright © Liyuchiutiger Gongminshen</p>
+    </footer>
+  </div>
+
+  <!-- 左下角可拖曳吉祥物（懸停霓虹彩色發光抖動） -->
+  <div id="mascotWidget" class="mascot-widget" role="img" aria-label="LiyuChillGuy 吉祥物（可拖曳移動）" title="拖曳我到任何地方！">
+    <img src="image/LiyuChillGuy.svg" alt="LiyuChillGuy 吉祥物" draggable="false" />
+  </div>
+
+  <!-- 主遊戲腳本 -->
+  <script type="module" src="app.js"></script>
+</body>
+</html>
