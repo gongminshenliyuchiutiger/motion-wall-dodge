@@ -13,7 +13,7 @@
   <!-- Font Awesome 6 圖示庫（全站統一使用） -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
-  <link rel="stylesheet" href="style.css?v=20261231c" />
+  <link rel="stylesheet" href="style.css?v=20261231d" />
 </head>
 <body>
   <!-- 背景裝飾光暈 -->
@@ -465,29 +465,21 @@
         </div>
 
         <div class="settings-group">
-          <h3 class="settings-group-title"><i class="fa-solid fa-eye"></i> 頁尾資訊顯示控制（可分開決定）</h3>
+          <h3 class="settings-group-title"><i class="fa-solid fa-stamp"></i> 照片／影片浮水印顯示控制（可分開決定）</h3>
           <label class="toggle-row">
             <span class="toggle-label">
               <i class="fa-brands fa-facebook"></i>
-              <span>顯示 FB 粉絲專頁 ICON</span>
+              <span>FB 粉絲專頁 ICON 快樂鯉魚秋老虎</span>
             </span>
-            <input id="optShowFbIcon" class="toggle-input" type="checkbox" checked />
-            <span class="toggle-switch" aria-hidden="true"></span>
-          </label>
-          <label class="toggle-row">
-            <span class="toggle-label">
-              <i class="fa-solid fa-paw"></i>
-              <span>顯示「快樂鯉魚秋老虎」</span>
-            </span>
-            <input id="optShowBrandName" class="toggle-input" type="checkbox" checked />
+            <input id="optShowWatermarkFb" class="toggle-input" type="checkbox" checked />
             <span class="toggle-switch" aria-hidden="true"></span>
           </label>
           <label class="toggle-row">
             <span class="toggle-label">
               <i class="fa-regular fa-copyright"></i>
-              <span>顯示 Copyright © Liyuchiutiger Gongminshen</span>
+              <span>Copyright © Liyuchiutiger Gongminshen</span>
             </span>
-            <input id="optShowCopyright" class="toggle-input" type="checkbox" checked />
+            <input id="optShowWatermarkCopyright" class="toggle-input" type="checkbox" checked />
             <span class="toggle-switch" aria-hidden="true"></span>
           </label>
         </div>
@@ -527,10 +519,9 @@
     </div>
 
     <!-- 頁尾版權與 FB 粉絲專頁 -->
-    <footer id="siteFooter" class="site-footer">
-      <div id="socialLinks" class="social-links">
+    <footer class="site-footer">
+      <div class="social-links">
         <a
-          id="fbLink"
           class="fb-link"
           href="https://www.facebook.com/happyliyuchilltiger/"
           target="_blank"
@@ -538,11 +529,11 @@
           aria-label="快樂鯉魚秋老虎 Facebook 粉絲專頁"
           title="快樂鯉魚秋老虎 Facebook 粉絲專頁"
         >
-          <i id="fbIconEl" class="fa-brands fa-facebook"></i>
-          <span id="brandNameEl">快樂鯉魚秋老虎</span>
+          <i class="fa-brands fa-facebook"></i>
+          <span>快樂鯉魚秋老虎</span>
         </a>
       </div>
-      <p id="copyrightEl" class="copyright-text">Copyright © Liyuchiutiger Gongminshen</p>
+      <p class="copyright-text">Copyright © Liyuchiutiger Gongminshen</p>
     </footer>
   </div>
 
@@ -555,6 +546,6 @@
   </div>
 
   <!-- 主遊戲腳本 -->
-  <script type="module" src="app.js?v=20261231c"></script>
+  <script type="module" src="app.js?v=20261231d"></script>
 </body>
 </html>

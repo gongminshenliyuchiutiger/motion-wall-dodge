@@ -104,9 +104,8 @@ const STORAGE_SETTINGS_KEY = 'motion_wall_dodge_settings_v1';
 const DEFAULT_SETTINGS = {
   showPhotoBtn: true,
   showRecordBtn: true,
-  showFbIcon: true,
-  showBrandName: true,
-  showCopyright: true,
+  showWatermarkFb: true,
+  showWatermarkCopyright: true,
   muted: false,
   difficulty: 'normal',
 };
@@ -119,9 +118,8 @@ function loadSettings() {
     return {
       showPhotoBtn: parsed?.showPhotoBtn !== false,
       showRecordBtn: parsed?.showRecordBtn !== false,
-      showFbIcon: parsed?.showFbIcon !== false,
-      showBrandName: parsed?.showBrandName !== false,
-      showCopyright: parsed?.showCopyright !== false,
+      showWatermarkFb: parsed?.showWatermarkFb !== false,
+      showWatermarkCopyright: parsed?.showWatermarkCopyright !== false,
       muted: Boolean(parsed?.muted),
       difficulty: ['easy', 'normal', 'hard'].includes(parsed?.difficulty) ? parsed.difficulty : 'normal',
     };
@@ -241,9 +239,8 @@ const dom = {
   btnCloseSettings: document.getElementById('btnCloseSettings'),
   optShowPhotoBtn: document.getElementById('optShowPhotoBtn'),
   optShowRecordBtn: document.getElementById('optShowRecordBtn'),
-  optShowFbIcon: document.getElementById('optShowFbIcon'),
-  optShowBrandName: document.getElementById('optShowBrandName'),
-  optShowCopyright: document.getElementById('optShowCopyright'),
+  optShowWatermarkFb: document.getElementById('optShowWatermarkFb'),
+  optShowWatermarkCopyright: document.getElementById('optShowWatermarkCopyright'),
   btnResetAllSettings: document.getElementById('btnResetAllSettings'),
   mediaPreviewModal: document.getElementById('mediaPreviewModal'),
   btnClosePreview: document.getElementById('btnClosePreview'),
@@ -251,12 +248,6 @@ const dom = {
   previewStage: document.getElementById('previewStage'),
   btnDownloadPreview: document.getElementById('btnDownloadPreview'),
   btnDeletePreview: document.getElementById('btnDeletePreview'),
-  siteFooter: document.getElementById('siteFooter'),
-  socialLinks: document.getElementById('socialLinks'),
-  fbLink: document.getElementById('fbLink'),
-  fbIconEl: document.getElementById('fbIconEl'),
-  brandNameEl: document.getElementById('brandNameEl'),
-  copyrightEl: document.getElementById('copyrightEl'),
   toastBanner: document.getElementById('toastBanner'),
   touchControls: document.getElementById('touchControls'),
   btnTogglePad: document.getElementById('btnTogglePad'),
@@ -2330,9 +2321,8 @@ function applySettingsToUi() {
   // 同步設定視窗內的 checkbox 狀態
   dom.optShowPhotoBtn.checked = userSettings.showPhotoBtn;
   dom.optShowRecordBtn.checked = userSettings.showRecordBtn;
-  dom.optShowFbIcon.checked = userSettings.showFbIcon;
-  dom.optShowBrandName.checked = userSettings.showBrandName;
-  dom.optShowCopyright.checked = userSettings.showCopyright;
+  dom.optShowWatermarkFb.checked = userSettings.showWatermarkFb;
+  dom.optShowWatermarkCopyright.checked = userSettings.showWatermarkCopyright;
 
   // 若正在錄影但使用者把錄影按鈕隱藏，先自動停止並保存錄影
   if (!userSettings.showRecordBtn && mediaState.isRecording) {
@@ -2344,15 +2334,6 @@ function applySettingsToUi() {
   dom.btnToggleRecord.classList.toggle('hidden', !userSettings.showRecordBtn);
   const showCaptureBar = userSettings.showPhotoBtn || userSettings.showRecordBtn;
   dom.mediaCaptureBar.classList.toggle('hidden', !showCaptureBar);
-
-  // 頁尾三個元素完全獨立控制顯示
-  dom.fbIconEl.classList.toggle('hidden', !userSettings.showFbIcon);
-  dom.brandNameEl.classList.toggle('hidden', !userSettings.showBrandName);
-  dom.fbLink.classList.toggle('icon-only', userSettings.showFbIcon && !userSettings.showBrandName);
-  const showSocial = userSettings.showFbIcon || userSettings.showBrandName;
-  dom.socialLinks.classList.toggle('hidden', !showSocial);
-  dom.copyrightEl.classList.toggle('hidden', !userSettings.showCopyright);
-  dom.siteFooter.classList.toggle('hidden', !showSocial && !userSettings.showCopyright);
 
   // 音效與難度同步
   sound.muted = userSettings.muted;
@@ -2485,7 +2466,85 @@ function formatTimestamp(ms) {
   return `${hh}:${mm}:${ss}`;
 }
 
-// 合成舞台目前畫面（體感模式包含等比例鏡像攝影機影像 + 主畫布）
+// 在照片與影片上繪製浮水印（「FB粉絲專頁ICON 快樂鯉魚秋老虎」與「Copyright © Liyuchiutiger Gongminshen」分開控制）
+function drawCaptureWatermark(targetCtx, cw, ch) {
+  const showFb = userSettings.showWatermarkFb;
+  const showCopy = userSettings.showWatermarkCopyright;
+  if (!showFb && !showCopy) return;
+
+  const scale = Math.max(0.72, Math.min(1.8, cw / 960));
+  const padX = Math.round(18 * scale);
+  const padY = Math.round(16 * scale);
+  let cursorBottom = ch - padY;
+
+  targetCtx.save();
+
+  // 1) 版權宣告（Copyright © Liyuchiutiger Gongminshen）
+  if (showCopy) {
+    const copyFontSize = Math.round(13 * scale);
+    targetCtx.font = `700 ${copyFontSize}px "Noto Sans TC", system-ui, sans-serif`;
+    targetCtx.textAlign = 'right';
+    targetCtx.textBaseline = 'bottom';
+    targetCtx.shadowColor = 'rgba(0, 0, 0, 0.88)';
+    targetCtx.shadowBlur = Math.round(6 * scale);
+    targetCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    targetCtx.fillText('Copyright © Liyuchiutiger Gongminshen', cw - padX, cursorBottom);
+    cursorBottom -= copyFontSize + Math.round(8 * scale);
+  }
+
+  // 2) FB 粉絲專頁 ICON + 快樂鯉魚秋老虎（合為同一個浮水印膠囊）
+  if (showFb) {
+    const text = '快樂鯉魚秋老虎';
+    const fontSize = Math.round(15 * scale);
+    targetCtx.font = `700 ${fontSize}px "Noto Sans TC", system-ui, sans-serif`;
+    const textW = targetCtx.measureText(text).width;
+    const iconR = Math.round(10 * scale);
+    const gap = Math.round(8 * scale);
+    const innerPadX = Math.round(11 * scale);
+    const pillH = Math.round(30 * scale);
+    const pillW = innerPadX * 2 + iconR * 2 + gap + textW;
+    const pillX = cw - padX - pillW;
+    const pillY = cursorBottom - pillH;
+
+    // 膠囊底板
+    targetCtx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+    targetCtx.shadowBlur = Math.round(10 * scale);
+    targetCtx.fillStyle = 'rgba(8, 16, 40, 0.78)';
+    targetCtx.strokeStyle = 'rgba(24, 119, 242, 0.78)';
+    targetCtx.lineWidth = Math.max(1.2, 1.5 * scale);
+    targetCtx.beginPath();
+    targetCtx.roundRect(pillX, pillY, pillW, pillH, pillH * 0.5);
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    // 向量繪製經典藍色圓形 Facebook ICON（確保在任何裝置都不缺字）
+    targetCtx.shadowBlur = 0;
+    const iconCx = pillX + innerPadX + iconR;
+    const iconCy = pillY + pillH * 0.5;
+    targetCtx.fillStyle = '#1877f2';
+    targetCtx.beginPath();
+    targetCtx.arc(iconCx, iconCy, iconR, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    // 白色 "f" 字樣
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.font = `900 ${Math.round(iconR * 1.55)}px Arial, sans-serif`;
+    targetCtx.textAlign = 'center';
+    targetCtx.textBaseline = 'middle';
+    targetCtx.fillText('f', iconCx + 0.5 * scale, iconCy + 1.2 * scale);
+
+    // 快樂鯉魚秋老虎文字
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.font = `700 ${fontSize}px "Noto Sans TC", system-ui, sans-serif`;
+    targetCtx.textAlign = 'left';
+    targetCtx.textBaseline = 'middle';
+    targetCtx.fillText(text, iconCx + iconR + gap, iconCy + 0.5 * scale);
+  }
+
+  targetCtx.restore();
+}
+
+// 合成舞台目前畫面（體感模式包含等比例鏡像攝影機影像 + 主畫布 + 照片/影片浮水印）
 function renderCompositeFrame(lockSize = false) {
   const targetW = dom.canvas.width || state.canvasWidth;
   const targetH = dom.canvas.height || state.canvasHeight;
@@ -2530,6 +2589,9 @@ function renderCompositeFrame(lockSize = false) {
 
   // 疊加遊戲主畫布（牆壁、骨架／角色、粒子、特效）
   captureCtx.drawImage(dom.canvas, 0, 0, cw, ch);
+
+  // 依設定繪製照片／影片浮水印
+  drawCaptureWatermark(captureCtx, cw, ch);
   return captureCanvas;
 }
 
@@ -2948,9 +3010,8 @@ dom.settingsModal.addEventListener('click', (e) => {
 
 dom.optShowPhotoBtn.addEventListener('change', (e) => updateSetting('showPhotoBtn', e.target.checked));
 dom.optShowRecordBtn.addEventListener('change', (e) => updateSetting('showRecordBtn', e.target.checked));
-dom.optShowFbIcon.addEventListener('change', (e) => updateSetting('showFbIcon', e.target.checked));
-dom.optShowBrandName.addEventListener('change', (e) => updateSetting('showBrandName', e.target.checked));
-dom.optShowCopyright.addEventListener('change', (e) => updateSetting('showCopyright', e.target.checked));
+dom.optShowWatermarkFb.addEventListener('change', (e) => updateSetting('showWatermarkFb', e.target.checked));
+dom.optShowWatermarkCopyright.addEventListener('change', (e) => updateSetting('showWatermarkCopyright', e.target.checked));
 dom.btnResetAllSettings.addEventListener('click', resetAllSettings);
 
 dom.btnTogglePad.addEventListener('click', () => {
