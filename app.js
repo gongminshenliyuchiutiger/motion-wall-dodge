@@ -230,10 +230,20 @@ const dom = {
   recordIcon: document.getElementById('recordIcon'),
   recordText: document.getElementById('recordText'),
   shutterFlash: document.getElementById('shutterFlash'),
-  albumSection: document.getElementById('albumSection'),
+  albumModal: document.getElementById('albumModal'),
+  btnCloseAlbum: document.getElementById('btnCloseAlbum'),
   albumCountChip: document.getElementById('albumCountChip'),
+  albumToolbar: document.getElementById('albumToolbar'),
+  albumFilterBtns: Array.from(document.querySelectorAll('.album-filter-btn')),
+  btnSelectAllAlbum: document.getElementById('btnSelectAllAlbum'),
+  selectAllText: document.getElementById('selectAllText'),
+  btnBatchDownload: document.getElementById('btnBatchDownload'),
+  batchDownloadText: document.getElementById('batchDownloadText'),
+  btnBatchDelete: document.getElementById('btnBatchDelete'),
+  batchDeleteText: document.getElementById('batchDeleteText'),
   btnClearAlbum: document.getElementById('btnClearAlbum'),
   albumEmpty: document.getElementById('albumEmpty'),
+  albumEmptyText: document.getElementById('albumEmptyText'),
   albumGrid: document.getElementById('albumGrid'),
   settingsModal: document.getElementById('settingsModal'),
   btnCloseSettings: document.getElementById('btnCloseSettings'),
@@ -2376,6 +2386,8 @@ const captureCtx = captureCanvas.getContext('2d');
 
 const mediaState = {
   items: [], // { id, type, blob, url, mimeType, ext, createdAt, durationSec, mode, score }
+  filter: 'all', // 'all' | 'photo' | 'video'
+  selectedIds: new Set(),
   isRecording: false,
   recorder: null,
   chunks: [],
@@ -2630,6 +2642,7 @@ function deleteAlbumItem(id) {
   const idx = mediaState.items.findIndex((x) => x.id === id);
   if (idx === -1) return;
   const [removed] = mediaState.items.splice(idx, 1);
+  mediaState.selectedIds.delete(id);
   if (removed?.url) {
     URL.revokeObjectURL(removed.url);
   }
@@ -2638,7 +2651,7 @@ function deleteAlbumItem(id) {
     closeMediaPreview();
   }
   renderAlbum();
-  showToast('已從相簿區移除檔案', 'info');
+  showToast('已從相簿移除檔案', 'info');
 }
 
 function clearAllAlbumItems() {
@@ -2647,10 +2660,101 @@ function clearAllAlbumItems() {
     if (item.url) URL.revokeObjectURL(item.url);
   });
   mediaState.items = [];
+  mediaState.selectedIds.clear();
   clearAlbumDb();
   closeMediaPreview();
   renderAlbum();
-  showToast('已清空相簿區全部照片與影片', 'success');
+  showToast('已清空相簿全部照片與影片', 'success');
+}
+
+function getFilteredAlbumItems() {
+  if (mediaState.filter === 'all') return mediaState.items;
+  return mediaState.items.filter((item) => item.type === mediaState.filter);
+}
+
+function updateAlbumBatchBar() {
+  const visible = getFilteredAlbumItems();
+  const validSelected = [];
+  mediaState.selectedIds.forEach((id) => {
+    if (mediaState.items.some((x) => x.id === id)) {
+      validSelected.push(id);
+    } else {
+      mediaState.selectedIds.delete(id);
+    }
+  });
+
+  const selCount = validSelected.length;
+  const allVisibleSelected = visible.length > 0 && visible.every((item) => mediaState.selectedIds.has(item.id));
+
+  dom.selectAllText.textContent = allVisibleSelected ? '取消全選' : '全選';
+  dom.btnSelectAllAlbum.disabled = visible.length === 0;
+
+  dom.batchDownloadText.textContent = `批次下載 (${selCount})`;
+  dom.btnBatchDownload.disabled = selCount === 0;
+
+  dom.batchDeleteText.textContent = `刪除已選 (${selCount})`;
+  dom.btnBatchDelete.disabled = selCount === 0;
+}
+
+function toggleAlbumSelection(id) {
+  if (mediaState.selectedIds.has(id)) {
+    mediaState.selectedIds.delete(id);
+  } else {
+    mediaState.selectedIds.add(id);
+  }
+  renderAlbum();
+}
+
+function toggleSelectAllVisibleAlbum() {
+  const visible = getFilteredAlbumItems();
+  if (visible.length === 0) return;
+  const allSelected = visible.every((item) => mediaState.selectedIds.has(item.id));
+  if (allSelected) {
+    visible.forEach((item) => mediaState.selectedIds.delete(item.id));
+  } else {
+    visible.forEach((item) => mediaState.selectedIds.add(item.id));
+  }
+  renderAlbum();
+}
+
+function batchDownloadSelected() {
+  const targets = mediaState.items.filter((item) => mediaState.selectedIds.has(item.id));
+  if (targets.length === 0) {
+    showToast('請先勾選要下載的照片或影片', 'warn');
+    return;
+  }
+  targets.forEach((item, index) => {
+    setTimeout(() => {
+      downloadAlbumItem(item);
+    }, index * 220);
+  });
+  showToast(`已開始批次下載 ${targets.length} 個檔案`, 'success');
+}
+
+function batchDeleteSelected() {
+  const targets = mediaState.items.filter((item) => mediaState.selectedIds.has(item.id));
+  if (targets.length === 0) return;
+  const targetIdSet = new Set(targets.map((t) => t.id));
+  targets.forEach((item) => {
+    if (item.url) URL.revokeObjectURL(item.url);
+    removeAlbumItemFromDb(item.id);
+    if (mediaState.previewItemId === item.id) {
+      closeMediaPreview();
+    }
+  });
+  mediaState.items = mediaState.items.filter((item) => !targetIdSet.has(item.id));
+  mediaState.selectedIds.clear();
+  renderAlbum();
+  showToast(`已批次刪除 ${targets.length} 個檔案`, 'info');
+}
+
+function openAlbumModal() {
+  renderAlbum();
+  dom.albumModal.classList.remove('hidden');
+}
+
+function closeAlbumModal() {
+  dom.albumModal.classList.add('hidden');
 }
 
 function openMediaPreview(id) {
@@ -2691,23 +2795,46 @@ function closeMediaPreview() {
 }
 
 function renderAlbum() {
-  const count = mediaState.items.length;
-  dom.albumCountChip.textContent = `${count} 個檔案`;
-  dom.albumHeaderBadge.textContent = String(count);
-  dom.albumHeaderBadge.classList.toggle('hidden', count === 0);
-  dom.btnClearAlbum.classList.toggle('hidden', count === 0);
-  dom.albumEmpty.classList.toggle('hidden', count > 0);
-  dom.albumGrid.classList.toggle('hidden', count === 0);
+  const totalCount = mediaState.items.length;
+  const visibleItems = getFilteredAlbumItems();
 
-  if (count === 0) {
+  dom.albumCountChip.textContent = `${totalCount} 個檔案`;
+  dom.albumHeaderBadge.textContent = String(totalCount);
+  dom.albumHeaderBadge.classList.toggle('hidden', totalCount === 0);
+  dom.albumToolbar.classList.toggle('hidden', totalCount === 0);
+
+  dom.albumFilterBtns.forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.albumFilter === mediaState.filter);
+  });
+
+  if (totalCount === 0) {
+    dom.albumEmptyText.textContent =
+      '尚未有拍照或錄影作品。點擊舞台上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與批次下載！';
+    dom.albumEmpty.classList.remove('hidden');
+    dom.albumGrid.classList.add('hidden');
     dom.albumGrid.innerHTML = '';
+    updateAlbumBatchBar();
     return;
   }
 
+  if (visibleItems.length === 0) {
+    dom.albumEmptyText.textContent =
+      mediaState.filter === 'photo' ? '目前篩選分類內沒有照片。' : '目前篩選分類內沒有影片。';
+    dom.albumEmpty.classList.remove('hidden');
+    dom.albumGrid.classList.add('hidden');
+    dom.albumGrid.innerHTML = '';
+    updateAlbumBatchBar();
+    return;
+  }
+
+  dom.albumEmpty.classList.add('hidden');
+  dom.albumGrid.classList.remove('hidden');
+
   const frag = document.createDocumentFragment();
-  mediaState.items.forEach((item) => {
+  visibleItems.forEach((item) => {
+    const isSelected = mediaState.selectedIds.has(item.id);
     const card = document.createElement('article');
-    card.className = 'album-card';
+    card.className = `album-card${isSelected ? ' selected' : ''}`;
 
     const thumbBtn = document.createElement('button');
     thumbBtn.type = 'button';
@@ -2734,6 +2861,19 @@ function renderAlbum() {
       playIcon.innerHTML = '<i class="fa-solid fa-play"></i>';
       thumbBtn.appendChild(playIcon);
     }
+
+    // 左上角批次勾選按鈕（不觸發放大預覽）
+    const selectBtn = document.createElement('button');
+    selectBtn.type = 'button';
+    selectBtn.className = `album-select-btn${isSelected ? ' checked' : ''}`;
+    selectBtn.setAttribute('aria-pressed', String(isSelected));
+    selectBtn.title = isSelected ? '取消勾選' : '勾選此項目';
+    selectBtn.innerHTML = isSelected ? '<i class="fa-solid fa-check"></i>' : '';
+    selectBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleAlbumSelection(item.id);
+    });
+    thumbBtn.appendChild(selectBtn);
 
     const typeTag = document.createElement('span');
     typeTag.className = `album-type-tag ${item.type}`;
@@ -2781,6 +2921,7 @@ function renderAlbum() {
 
   dom.albumGrid.innerHTML = '';
   dom.albumGrid.appendChild(frag);
+  updateAlbumBatchBar();
 }
 
 async function initAlbum() {
@@ -2980,10 +3121,21 @@ dom.diffBtns.forEach((btn) => {
 dom.btnCapturePhoto.addEventListener('click', capturePhoto);
 dom.btnToggleRecord.addEventListener('click', toggleRecording);
 
-// 相簿跳轉與管理
-dom.btnAlbumJump.addEventListener('click', () => {
-  dom.albumSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+// 相簿懸浮視窗、篩選與批次操作
+dom.btnAlbumJump.addEventListener('click', openAlbumModal);
+dom.btnCloseAlbum.addEventListener('click', closeAlbumModal);
+dom.albumModal.addEventListener('click', (e) => {
+  if (e.target === dom.albumModal) closeAlbumModal();
 });
+dom.albumFilterBtns.forEach((btn) => {
+  btn.addEventListener('click', () => {
+    mediaState.filter = btn.dataset.albumFilter || 'all';
+    renderAlbum();
+  });
+});
+dom.btnSelectAllAlbum.addEventListener('click', toggleSelectAllVisibleAlbum);
+dom.btnBatchDownload.addEventListener('click', batchDownloadSelected);
+dom.btnBatchDelete.addEventListener('click', batchDeleteSelected);
 dom.btnClearAlbum.addEventListener('click', clearAllAlbumItems);
 
 // 相簿燈箱控制
@@ -3135,6 +3287,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
     if (!dom.mediaPreviewModal.classList.contains('hidden')) {
       closeMediaPreview();
+    } else if (!dom.albumModal.classList.contains('hidden')) {
+      closeAlbumModal();
     } else if (!dom.settingsModal.classList.contains('hidden')) {
       dom.settingsModal.classList.add('hidden');
     } else if (!dom.helpModal.classList.contains('hidden')) {

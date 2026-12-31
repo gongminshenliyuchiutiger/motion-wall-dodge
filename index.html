@@ -13,7 +13,7 @@
   <!-- Font Awesome 6 圖示庫（全站統一使用） -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
-  <link rel="stylesheet" href="style.css?v=20261231d" />
+  <link rel="stylesheet" href="style.css?v=20261231e" />
 </head>
 <body>
   <!-- 背景裝飾光暈 -->
@@ -42,7 +42,7 @@
           <i class="fa-solid fa-video"></i>
           <span id="modeLabel">體感模式</span>
         </button>
-        <button id="btnAlbumJump" class="icon-circle-btn badge-host" type="button" title="前往精彩相簿區" aria-label="前往精彩相簿區">
+        <button id="btnAlbumJump" class="icon-circle-btn badge-host" type="button" title="開啟精彩相簿" aria-label="開啟精彩相簿">
           <i class="fa-solid fa-images"></i>
           <span id="albumHeaderBadge" class="icon-badge hidden">0</span>
         </button>
@@ -337,28 +337,6 @@
         </div>
       </section>
 
-      <!-- 精彩相簿區（存放拍照與錄影） -->
-      <section id="albumSection" class="album-section" aria-label="精彩相簿區">
-        <div class="album-header">
-          <div class="section-heading">
-            <i class="fa-solid fa-photo-film"></i>
-            <h2>精彩相簿區</h2>
-            <span id="albumCountChip" class="album-count-chip">0 個檔案</span>
-          </div>
-          <div class="album-actions">
-            <button id="btnClearAlbum" class="album-clear-btn hidden" type="button" title="清空相簿內的所有照片與影片">
-              <i class="fa-solid fa-trash-can"></i>
-              <span>清空相簿</span>
-            </button>
-          </div>
-        </div>
-        <div id="albumEmpty" class="album-empty">
-          <i class="fa-solid fa-camera-retro"></i>
-          <p>尚未有拍照或錄影作品。點擊舞台上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與下載！</p>
-        </div>
-        <div id="albumGrid" class="album-grid hidden"></div>
-      </section>
-
       <!-- 姿勢圖鑑卡片區 -->
       <section class="guide-section" aria-label="姿勢挑戰圖鑑">
         <div class="section-heading">
@@ -468,8 +446,8 @@
           <h3 class="settings-group-title"><i class="fa-solid fa-stamp"></i> 照片／影片浮水印顯示控制（可分開決定）</h3>
           <label class="toggle-row">
             <span class="toggle-label">
-              <i class="fa-brands fa-facebook"></i>
-              <span>FB 粉絲專頁 ICON 快樂鯉魚秋老虎</span>
+              <i class="fa-brands fa-facebook fb-brand-icon" aria-hidden="true"></i>
+              <span>快樂鯉魚秋老虎</span>
             </span>
             <input id="optShowWatermarkFb" class="toggle-input" type="checkbox" checked />
             <span class="toggle-switch" aria-hidden="true"></span>
@@ -494,8 +472,62 @@
       </div>
     </div>
 
+    <!-- 精彩相簿懸浮視窗（支援篩選與批次下載） -->
+    <div id="albumModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="albumModalTitle">
+      <div class="modal-card album-modal-card">
+        <button id="btnCloseAlbum" class="modal-close-btn" type="button" aria-label="關閉相簿">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <div class="album-modal-header">
+          <h2 id="albumModalTitle" class="modal-title">
+            <i class="fa-solid fa-photo-film"></i>
+            <span>精彩相簿區</span>
+          </h2>
+          <span id="albumCountChip" class="album-count-chip">0 個檔案</span>
+        </div>
+
+        <div id="albumToolbar" class="album-toolbar hidden">
+          <div class="album-filter-group" role="tablist" aria-label="相簿類型篩選">
+            <button class="album-filter-btn active" data-album-filter="all" type="button">全部</button>
+            <button class="album-filter-btn" data-album-filter="photo" type="button">
+              <i class="fa-solid fa-camera"></i> 照片
+            </button>
+            <button class="album-filter-btn" data-album-filter="video" type="button">
+              <i class="fa-solid fa-video"></i> 影片
+            </button>
+          </div>
+          <div class="album-batch-group">
+            <button id="btnSelectAllAlbum" class="album-tool-btn" type="button">
+              <i class="fa-regular fa-square-check"></i>
+              <span id="selectAllText">全選</span>
+            </button>
+            <button id="btnBatchDownload" class="album-tool-btn primary" type="button" disabled>
+              <i class="fa-solid fa-download"></i>
+              <span id="batchDownloadText">批次下載 (0)</span>
+            </button>
+            <button id="btnBatchDelete" class="album-tool-btn danger" type="button" disabled>
+              <i class="fa-solid fa-trash-can"></i>
+              <span id="batchDeleteText">刪除已選 (0)</span>
+            </button>
+            <button id="btnClearAlbum" class="album-tool-btn danger-ghost" type="button" title="清空相簿">
+              <i class="fa-solid fa-broom"></i>
+              <span>清空</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="album-modal-body">
+          <div id="albumEmpty" class="album-empty">
+            <i class="fa-solid fa-camera-retro"></i>
+            <p id="albumEmptyText">尚未有拍照或錄影作品。點擊舞台上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與批次下載！</p>
+          </div>
+          <div id="albumGrid" class="album-grid hidden"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- 相簿大圖／影片檢視燈箱 -->
-    <div id="mediaPreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+    <div id="mediaPreviewModal" class="modal-backdrop preview-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
       <div class="modal-card preview-modal-card">
         <button id="btnClosePreview" class="modal-close-btn" type="button" aria-label="關閉預覽">
           <i class="fa-solid fa-xmark"></i>
@@ -546,6 +578,6 @@
   </div>
 
   <!-- 主遊戲腳本 -->
-  <script type="module" src="app.js?v=20261231d"></script>
+  <script type="module" src="app.js?v=20261231e"></script>
 </body>
 </html>
