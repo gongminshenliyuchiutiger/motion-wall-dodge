@@ -259,8 +259,12 @@ const state = {
   latestLandmarks: null,
   baseline: null,
   poseLandmarker: null,
+  poseDelegate: null,
   cameraStream: null,
+  cameraInitializing: false,
   lastVideoTime: -1,
+  lastDetectTime: -1,
+  poseErrorCount: 0,
   lastFrameTime: 0,
   canvasWidth: 960,
   canvasHeight: 540,
@@ -323,59 +327,173 @@ function showFeedback(text, kind = 'good') {
 }
 
 // ---------- 體感攝影機與 MediaPipe 初始化 ----------
+function getFriendlyCameraError(err) {
+  if (!window.isSecureContext) {
+    return '瀏覽器限制：請透過 https:// 或 http://localhost 開啟頁面（不可直接雙擊本機 HTML 檔），才能使用攝影機體感辨識。';
+  }
+  const name = err?.name || '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return '攝影機權限被拒絕：請點選網址列左側的圖示，允許此網站使用攝影機後再試一次。';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return '找不到可用的攝影機裝置：請確認鏡頭已插上或啟用，或改用鍵盤／觸控模式。';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return '攝影機無法讀取：可能正被其他應用程式（如 Meet、Zoom、Teams）占用，請先關閉後重試。';
+  }
+  if (name === 'OverconstrainedError') {
+    return '攝影機不支援預設解析度，請重新整理或改用鍵盤／觸控模式。';
+  }
+  const msg = err?.message ? `（${err.message}）` : '';
+  return `無法啟動體感攝影機${msg}，請檢查網路連線與瀏覽器權限，或改用鍵盤／觸控模式。`;
+}
+
+function setCameraButtonsBusy(busy) {
+  dom.btnStartCamera.disabled = busy;
+  dom.btnModeToggle.disabled = busy;
+  if (busy) {
+    dom.btnStartCamera.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i><span>啟動鏡頭中...</span>';
+  } else {
+    dom.btnStartCamera.innerHTML = '<i class="fa-solid fa-camera"></i><span>體感攝影機開始</span>';
+  }
+}
+
+async function waitForVideoReady(video) {
+  if (video.readyState >= 2 && video.videoWidth > 0) return;
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('攝影機畫面初始化逾時'));
+    }, 8000);
+    const onLoaded = () => {
+      cleanup();
+      resolve();
+    };
+    const onError = () => {
+      cleanup();
+      reject(new Error('攝影機視訊串流發生錯誤'));
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      video.removeEventListener('loadeddata', onLoaded);
+      video.removeEventListener('loadedmetadata', onLoaded);
+      video.removeEventListener('error', onError);
+    };
+    video.addEventListener('loadeddata', onLoaded, { once: true });
+    video.addEventListener('loadedmetadata', onLoaded, { once: true });
+    video.addEventListener('error', onError, { once: true });
+  });
+}
+
+async function createPoseLandmarkerWithFallback(fileset, PoseLandmarker) {
+  const modelAssetPath =
+    'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+
+  const makeOptions = (delegate) => ({
+    baseOptions: {
+      modelAssetPath,
+      delegate,
+    },
+    runningMode: 'VIDEO',
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.45,
+    minPosePresenceConfidence: 0.45,
+    minTrackingConfidence: 0.45,
+  });
+
+  // 優先使用 GPU 加速，若瀏覽器或驅動不支援則自動降級至 CPU
+  try {
+    const landmarker = await PoseLandmarker.createFromOptions(fileset, makeOptions('GPU'));
+    state.poseDelegate = 'GPU';
+    return landmarker;
+  } catch (gpuErr) {
+    console.warn('MediaPipe GPU delegate 初始化失敗，自動改用 CPU 模式：', gpuErr);
+    setCamStatus('fa-solid fa-spinner fa-spin', '改用 CPU 模式載入模型...');
+    const landmarker = await PoseLandmarker.createFromOptions(fileset, makeOptions('CPU'));
+    state.poseDelegate = 'CPU';
+    return landmarker;
+  }
+}
+
 async function initCameraAndPose() {
-  showCameraNotice('正在啟動攝影機與載入體感偵測模型...');
-  setCamStatus('fa-solid fa-spinner fa-spin', '載入體感模型中...');
+  if (state.cameraInitializing) return false;
+  state.cameraInitializing = true;
+  setCameraButtonsBusy(true);
+  showCameraNotice('正在啟動攝影機與載入體感偵測模型（首次載入約需數秒）...');
+  setCamStatus('fa-solid fa-spinner fa-spin', '啟動攝影機中...');
 
   try {
+    if (!window.isSecureContext) {
+      throw new Error('需要安全連線環境（https:// 或 http://localhost）');
+    }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('此瀏覽器不支援攝影機存取，請改用鍵盤／觸控模式。');
+      throw new Error('此瀏覽器不支援攝影機存取');
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: {
-        width: { ideal: 960 },
-        height: { ideal: 540 },
-        facingMode: 'user',
-      },
-      audio: false,
-    });
-    state.cameraStream = stream;
-    dom.video.srcObject = stream;
+    // 若尚未取得攝影機串流，先要求授權並開始播放
+    if (!state.cameraStream) {
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 960 },
+            height: { ideal: 540 },
+            facingMode: 'user',
+          },
+          audio: false,
+        });
+      } catch (constraintErr) {
+        // 部分電腦/外接鏡頭不支援指定解析度或 facingMode，改用最寬鬆條件重試
+        if (constraintErr?.name === 'OverconstrainedError' || constraintErr?.name === 'NotFoundError') {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw constraintErr;
+        }
+      }
+      state.cameraStream = stream;
+      dom.video.srcObject = stream;
+    }
+
+    dom.video.style.display = 'block';
     await dom.video.play();
+    await waitForVideoReady(dom.video);
 
     // 動態載入 MediaPipe Tasks Vision（ES Module CDN）
     if (!state.poseLandmarker) {
+      setCamStatus('fa-solid fa-spinner fa-spin', '載入體感辨識模型中...');
       const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs');
       const { FilesetResolver, PoseLandmarker } = vision;
       const fileset = await FilesetResolver.forVisionTasks(
         'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm'
       );
-      state.poseLandmarker = await PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath:
-            'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
-          delegate: 'GPU',
-        },
-        runningMode: 'VIDEO',
-        numPoses: 1,
-      });
+      state.poseLandmarker = await createPoseLandmarkerWithFallback(fileset, PoseLandmarker);
     }
 
     state.mode = 'camera';
     state.baseline = null;
-    dom.video.style.display = 'block';
-    dom.modeLabel.textContent = '體感模式';
+    state.lastVideoTime = -1;
+    state.lastDetectTime = -1;
+    state.poseErrorCount = 0;
+    dom.modeLabel.textContent = '體感已開啟';
+    dom.btnModeToggle.classList.add('active');
     dom.btnCalibrate.classList.remove('hidden');
-    setCamStatus('fa-solid fa-video', '體感追蹤啟用中');
-    showCameraNotice('');
+    if (state.phase === 'menu') {
+      dom.startOverlay.classList.add('camera-preview');
+      showCameraNotice('攝影機與骨架模型已就緒！站進畫面可看到霓虹骨架，點擊「體感攝影機開始」立即挑戰。');
+    } else {
+      showCameraNotice('');
+    }
+    setCamStatus('fa-solid fa-video', `體感已啟動（${state.poseDelegate || 'AI'}），等待偵測人物...`);
     return true;
   } catch (err) {
     console.warn('體感模式啟動失敗：', err);
     stopCamera();
-    showCameraNotice('無法啟動體感攝影機（可能是未授權、無鏡頭或離線），已切換建議使用鍵盤／觸控模式。');
-    setCamStatus('fa-solid fa-keyboard', '鍵盤／觸控模式');
+    showCameraNotice(getFriendlyCameraError(err));
+    setCamStatus('fa-solid fa-circle-exclamation', '體感啟動失敗（可改用鍵盤／觸控）');
     return false;
+  } finally {
+    state.cameraInitializing = false;
+    setCameraButtonsBusy(false);
   }
 }
 
@@ -386,8 +504,15 @@ function stopCamera() {
   }
   dom.video.srcObject = null;
   dom.video.style.display = 'none';
+  dom.startOverlay.classList.remove('camera-preview');
+  dom.btnModeToggle.classList.remove('active');
   state.latestLandmarks = null;
   state.baseline = null;
+  state.cameraPose = 'NEUTRAL';
+  state.activePose = state.manualPose;
+  state.lastVideoTime = -1;
+  state.lastDetectTime = -1;
+  state.poseErrorCount = 0;
   dom.btnCalibrate.classList.add('hidden');
 }
 
@@ -443,13 +568,15 @@ function classifyCameraPose(landmarks) {
   const shiftX = centerX - base.centerX;
   const dropY = shoulderY - base.shoulderY;
 
-  // 優先檢查雙手動作（舉高 / T 字 / 單手）
-  const leftUp = lw && lw.y < Math.min(ls.y, nose.y) - shoulderWidth * 0.1;
-  const rightUp = rw && rw.y < Math.min(rs.y, nose.y) - shoulderWidth * 0.1;
+  // 優先檢查雙手動作（舉高 / T 字 / 單手），僅採信可見度足夠的手腕點位
+  const lwValid = lw && (lw.visibility ?? 1) >= 0.35;
+  const rwValid = rw && (rw.visibility ?? 1) >= 0.35;
+  const leftUp = lwValid && lw.y < Math.min(ls.y, nose.y) - shoulderWidth * 0.1;
+  const rightUp = rwValid && rw.y < Math.min(rs.y, nose.y) - shoulderWidth * 0.1;
 
   if (leftUp && rightUp) return 'HANDS_UP';
 
-  if (lw && rw) {
+  if (lwValid && rwValid) {
     const armSpan = Math.abs(lw.x - rw.x);
     const wristsNearShoulder =
       Math.abs(lw.y - ls.y) < shoulderWidth * 0.55 &&
@@ -500,8 +627,11 @@ async function startGame(preferredMode) {
   showCameraNotice('');
 
   if (preferredMode === 'camera') {
-    const ok = await initCameraAndPose();
-    if (!ok) return;
+    if (state.mode !== 'camera' || !state.cameraStream || !state.poseLandmarker) {
+      const ok = await initCameraAndPose();
+      if (!ok) return;
+    }
+    dom.startOverlay.classList.remove('camera-preview');
   } else {
     stopCamera();
     state.mode = 'keyboard';
@@ -1531,15 +1661,33 @@ function gameLoop(now) {
     state.mode === 'camera' &&
     state.poseLandmarker &&
     dom.video.readyState >= 2 &&
+    dom.video.videoWidth > 0 &&
     dom.video.currentTime !== state.lastVideoTime
   ) {
     state.lastVideoTime = dom.video.currentTime;
     try {
-      const result = state.poseLandmarker.detectForVideo(dom.video, now);
-      state.latestLandmarks = result.landmarks?.[0] || null;
-      state.cameraPose = classifyCameraPose(state.latestLandmarks);
-    } catch {
-      // 忽略單幀辨識錯誤
+      // MediaPipe VIDEO 模式要求 timestamp 必須嚴格遞增（整數毫秒）
+      const ts = Math.max(Math.round(now), state.lastDetectTime + 1);
+      state.lastDetectTime = ts;
+      const result = state.poseLandmarker.detectForVideo(dom.video, ts);
+      const landmarks = result.landmarks?.[0] || null;
+      state.latestLandmarks = landmarks;
+      state.cameraPose = classifyCameraPose(landmarks);
+      state.poseErrorCount = 0;
+
+      if (landmarks) {
+        const poseInfo = POSES[state.cameraPose];
+        const poseText = poseInfo ? poseInfo.shortLabel : '站立待命';
+        setCamStatus('fa-solid fa-person-rays', `體感追蹤中｜${poseText}`);
+      } else {
+        setCamStatus('fa-solid fa-video', '未偵測到人物，請退後並確認光線');
+      }
+    } catch (err) {
+      state.poseErrorCount += 1;
+      if (state.poseErrorCount === 1 || state.poseErrorCount % 30 === 0) {
+        console.warn('體感骨架辨識異常：', err);
+        setCamStatus('fa-solid fa-triangle-exclamation', '體感辨識異常，嘗試重新追蹤...');
+      }
     }
   }
 

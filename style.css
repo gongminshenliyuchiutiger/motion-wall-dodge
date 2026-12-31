@@ -208,6 +208,20 @@ kbd {
   transform: translateY(-1px);
 }
 
+.icon-pill-btn.active {
+  border-color: var(--neon-green);
+  background: rgba(0, 230, 118, 0.2);
+  color: #eafff5;
+  box-shadow: 0 0 16px rgba(0, 230, 118, 0.4);
+}
+
+.icon-pill-btn:disabled,
+.btn-primary:disabled {
+  opacity: 0.72;
+  cursor: wait;
+  transform: none;
+}
+
 /* ---------- 日本綜藝計分板 HUD ---------- */
 .hud-bar {
   display: grid;
@@ -341,9 +355,10 @@ kbd {
   height: 100%;
   object-fit: cover;
   transform: scaleX(-1);
-  opacity: 0.42;
+  opacity: 0.62;
   filter: saturate(1.1) contrast(1.08);
   pointer-events: none;
+  display: none;
 }
 
 .game-canvas {
@@ -539,6 +554,16 @@ kbd {
   padding: 18px;
   background: rgba(4, 7, 18, 0.74);
   backdrop-filter: blur(10px);
+  transition: background 0.25s ease, backdrop-filter 0.25s ease;
+}
+
+.stage-overlay.camera-preview {
+  background: rgba(4, 7, 18, 0.28);
+  backdrop-filter: blur(2px);
+}
+
+.stage-overlay.camera-preview .overlay-card {
+  background: linear-gradient(160deg, rgba(16, 26, 60, 0.78), rgba(9, 14, 34, 0.8));
 }
 
 .overlay-card {
