@@ -2746,8 +2746,8 @@ async function toggleSinglePhotoWatermark(id, field) {
   if (mediaState.previewItemId === item.id) {
     openMediaPreview(item.id);
   }
-  const label = field === 'showCopyright' ? '版權文字' : '快樂鯉魚秋老虎';
-  showToast(`已${nextVal ? '顯示' : '隱藏'}此照片的${label}`, 'info');
+  const label = field === 'showCopyright' ? 'Copyright © Liyuchiutiger Gongminshen' : '快樂鯉魚秋老虎';
+  showToast(`已${nextVal ? '顯示' : '隱藏'}此照片的 ${label}`, 'info');
 }
 
 async function batchSetPhotoWatermark(field, value) {
@@ -2780,10 +2780,10 @@ async function batchSetPhotoWatermark(field, value) {
   }
 
   renderAlbum();
-  const label = field === 'showCopyright' ? '版權文字' : '粉專浮水印';
+  const label = field === 'showCopyright' ? 'Copyright © Liyuchiutiger Gongminshen' : '快樂鯉魚秋老虎';
   const action = value ? '顯示' : '隱藏';
   if (updated > 0 && missingCleanCount === 0) {
-    showToast(`已批次${action} ${updated} 張照片的${label}`, 'success');
+    showToast(`已批次${action} ${updated} 張照片的 ${label}`, 'success');
   } else if (updated > 0) {
     showToast(`已更新 ${updated} 張照片（另有 ${missingCleanCount} 張舊照片無底圖無法重繪）`, 'info');
   } else {
@@ -3005,15 +3005,15 @@ function renderAlbum() {
       const btnFb = document.createElement('button');
       btnFb.type = 'button';
       btnFb.className = `single-wm-btn${item.showFb !== false ? ' active' : ''}`;
-      btnFb.title = '單張切換快樂鯉魚秋老虎浮水印';
-      btnFb.innerHTML = '<i class="fa-brands fa-facebook fb-mini-icon"></i><span>粉專</span>';
+      btnFb.title = '單張切換 快樂鯉魚秋老虎';
+      btnFb.innerHTML = '<i class="fa-brands fa-facebook fb-mini-icon"></i><span>快樂鯉魚秋老虎</span>';
       btnFb.addEventListener('click', () => toggleSinglePhotoWatermark(item.id, 'showFb'));
 
       const btnCopy = document.createElement('button');
       btnCopy.type = 'button';
       btnCopy.className = `single-wm-btn${item.showCopyright !== false ? ' active' : ''}`;
-      btnCopy.title = '單張切換版權文字';
-      btnCopy.innerHTML = '<i class="fa-regular fa-copyright"></i><span>版權</span>';
+      btnCopy.title = '單張切換 Copyright © Liyuchiutiger Gongminshen';
+      btnCopy.innerHTML = '<span>Copyright © Liyuchiutiger Gongminshen</span>';
       btnCopy.addEventListener('click', () => toggleSinglePhotoWatermark(item.id, 'showCopyright'));
 
       singleWmRow.append(btnFb, btnCopy);
