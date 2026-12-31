@@ -13,7 +13,7 @@
   <!-- Font Awesome 6 圖示庫（全站統一使用） -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
-  <link rel="stylesheet" href="style.css?v=20261231b" />
+  <link rel="stylesheet" href="style.css?v=20261231c" />
 </head>
 <body>
   <!-- 背景裝飾光暈 -->
@@ -41,6 +41,13 @@
         <button id="btnModeToggle" class="icon-pill-btn" type="button" title="切換操控模式">
           <i class="fa-solid fa-video"></i>
           <span id="modeLabel">體感模式</span>
+        </button>
+        <button id="btnAlbumJump" class="icon-circle-btn badge-host" type="button" title="前往精彩相簿區" aria-label="前往精彩相簿區">
+          <i class="fa-solid fa-images"></i>
+          <span id="albumHeaderBadge" class="icon-badge hidden">0</span>
+        </button>
+        <button id="btnSettingsToggle" class="icon-circle-btn" type="button" title="顯示與系統設定" aria-label="顯示與系統設定">
+          <i class="fa-solid fa-sliders"></i>
         </button>
         <button id="btnFullscreen" class="icon-circle-btn" type="button" title="全螢幕舞台" aria-label="全螢幕舞台">
           <i id="fullscreenIcon" class="fa-solid fa-expand"></i>
@@ -142,6 +149,22 @@
               <span>結束</span>
             </button>
           </div>
+
+          <!-- 拍照與錄影懸浮工具列（各自可於設定中決定是否顯示） -->
+          <div id="mediaCaptureBar" class="media-capture-bar" aria-label="拍照與錄影控制">
+            <button id="btnCapturePhoto" class="capture-pill-btn" type="button" title="拍照並存入相簿區">
+              <i class="fa-solid fa-camera"></i>
+              <span>拍照</span>
+            </button>
+            <button id="btnToggleRecord" class="capture-pill-btn record-btn" type="button" title="開始或停止錄影">
+              <span id="recordDot" class="record-dot" aria-hidden="true"></span>
+              <i id="recordIcon" class="fa-solid fa-video"></i>
+              <span id="recordText">錄影</span>
+            </button>
+          </div>
+
+          <!-- 快門閃光遮罩 -->
+          <div id="shutterFlash" class="shutter-flash" aria-hidden="true"></div>
 
           <!-- 待機 / 開始畫面覆蓋層 -->
           <div id="startOverlay" class="stage-overlay">
@@ -314,6 +337,28 @@
         </div>
       </section>
 
+      <!-- 精彩相簿區（存放拍照與錄影） -->
+      <section id="albumSection" class="album-section" aria-label="精彩相簿區">
+        <div class="album-header">
+          <div class="section-heading">
+            <i class="fa-solid fa-photo-film"></i>
+            <h2>精彩相簿區</h2>
+            <span id="albumCountChip" class="album-count-chip">0 個檔案</span>
+          </div>
+          <div class="album-actions">
+            <button id="btnClearAlbum" class="album-clear-btn hidden" type="button" title="清空相簿內的所有照片與影片">
+              <i class="fa-solid fa-trash-can"></i>
+              <span>清空相簿</span>
+            </button>
+          </div>
+        </div>
+        <div id="albumEmpty" class="album-empty">
+          <i class="fa-solid fa-camera-retro"></i>
+          <p>尚未有拍照或錄影作品。點擊舞台上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與下載！</p>
+        </div>
+        <div id="albumGrid" class="album-grid hidden"></div>
+      </section>
+
       <!-- 姿勢圖鑑卡片區 -->
       <section class="guide-section" aria-label="姿勢挑戰圖鑑">
         <div class="section-heading">
@@ -389,10 +434,103 @@
       </div>
     </div>
 
+    <!-- 顯示與系統設定彈窗 -->
+    <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+      <div class="modal-card settings-modal-card">
+        <button id="btnCloseSettings" class="modal-close-btn" type="button" aria-label="關閉設定">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <h2 id="settingsModalTitle" class="modal-title">
+          <i class="fa-solid fa-sliders"></i> 顯示與系統設定
+        </h2>
+
+        <div class="settings-group">
+          <h3 class="settings-group-title"><i class="fa-solid fa-camera-retro"></i> 拍攝工具顯示控制</h3>
+          <label class="toggle-row">
+            <span class="toggle-label">
+              <i class="fa-solid fa-camera"></i>
+              <span>顯示拍照按鈕</span>
+            </span>
+            <input id="optShowPhotoBtn" class="toggle-input" type="checkbox" checked />
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">
+              <i class="fa-solid fa-video"></i>
+              <span>顯示錄影按鈕</span>
+            </span>
+            <input id="optShowRecordBtn" class="toggle-input" type="checkbox" checked />
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="settings-group">
+          <h3 class="settings-group-title"><i class="fa-solid fa-eye"></i> 頁尾資訊顯示控制（可分開決定）</h3>
+          <label class="toggle-row">
+            <span class="toggle-label">
+              <i class="fa-brands fa-facebook"></i>
+              <span>顯示 FB 粉絲專頁 ICON</span>
+            </span>
+            <input id="optShowFbIcon" class="toggle-input" type="checkbox" checked />
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">
+              <i class="fa-solid fa-paw"></i>
+              <span>顯示「快樂鯉魚秋老虎」</span>
+            </span>
+            <input id="optShowBrandName" class="toggle-input" type="checkbox" checked />
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+          <label class="toggle-row">
+            <span class="toggle-label">
+              <i class="fa-regular fa-copyright"></i>
+              <span>顯示 Copyright © Liyuchiutiger Gongminshen</span>
+            </span>
+            <input id="optShowCopyright" class="toggle-input" type="checkbox" checked />
+            <span class="toggle-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+
+        <div class="settings-footer-actions">
+          <button id="btnResetAllSettings" class="btn-reset-settings" type="button">
+            <i class="fa-solid fa-rotate-left"></i>
+            <span>一鍵清除全部設定</span>
+          </button>
+          <p class="settings-reset-hint">將恢復全部顯示開關、音效、難度與吉祥物位置為預設值（相簿照片／影片會安全保留）。</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 相簿大圖／影片檢視燈箱 -->
+    <div id="mediaPreviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle">
+      <div class="modal-card preview-modal-card">
+        <button id="btnClosePreview" class="modal-close-btn" type="button" aria-label="關閉預覽">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+        <h2 id="previewModalTitle" class="modal-title">
+          <i class="fa-solid fa-photo-film"></i>
+          <span id="previewTitleText">作品預覽</span>
+        </h2>
+        <div id="previewStage" class="preview-stage"></div>
+        <div class="preview-modal-actions">
+          <button id="btnDownloadPreview" class="btn-primary" type="button">
+            <i class="fa-solid fa-download"></i>
+            <span>下載檔案</span>
+          </button>
+          <button id="btnDeletePreview" class="btn-secondary danger-outline" type="button">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>刪除此作品</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- 頁尾版權與 FB 粉絲專頁 -->
-    <footer class="site-footer">
-      <div class="social-links">
+    <footer id="siteFooter" class="site-footer">
+      <div id="socialLinks" class="social-links">
         <a
+          id="fbLink"
           class="fb-link"
           href="https://www.facebook.com/happyliyuchilltiger/"
           target="_blank"
@@ -400,13 +538,16 @@
           aria-label="快樂鯉魚秋老虎 Facebook 粉絲專頁"
           title="快樂鯉魚秋老虎 Facebook 粉絲專頁"
         >
-          <i class="fa-brands fa-facebook"></i>
-          <span>快樂鯉魚秋老虎</span>
+          <i id="fbIconEl" class="fa-brands fa-facebook"></i>
+          <span id="brandNameEl">快樂鯉魚秋老虎</span>
         </a>
       </div>
-      <p class="copyright-text">Copyright © Liyuchiutiger Gongminshen</p>
+      <p id="copyrightEl" class="copyright-text">Copyright © Liyuchiutiger Gongminshen</p>
     </footer>
   </div>
+
+  <!-- 輕提示容器 -->
+  <div id="toastBanner" class="toast-banner hidden" role="status" aria-live="polite"></div>
 
   <!-- 左下角可拖曳吉祥物（懸停霓虹彩色發光抖動） -->
   <div id="mascotWidget" class="mascot-widget" role="img" aria-label="LiyuChillGuy 吉祥物（可拖曳移動）" title="拖曳我到任何地方！">
@@ -414,6 +555,6 @@
   </div>
 
   <!-- 主遊戲腳本 -->
-  <script type="module" src="app.js?v=20261231b"></script>
+  <script type="module" src="app.js?v=20261231c"></script>
 </body>
 </html>

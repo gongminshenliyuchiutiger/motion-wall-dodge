@@ -99,6 +99,44 @@ const POSE_CONNECTIONS = [
 
 const STORAGE_BEST_KEY = 'motion_wall_dodge_best_v1';
 const STORAGE_BEST_MAP_KEY = 'motion_wall_dodge_best_map_v2';
+const STORAGE_SETTINGS_KEY = 'motion_wall_dodge_settings_v1';
+
+const DEFAULT_SETTINGS = {
+  showPhotoBtn: true,
+  showRecordBtn: true,
+  showFbIcon: true,
+  showBrandName: true,
+  showCopyright: true,
+  muted: false,
+  difficulty: 'normal',
+};
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw);
+    return {
+      showPhotoBtn: parsed?.showPhotoBtn !== false,
+      showRecordBtn: parsed?.showRecordBtn !== false,
+      showFbIcon: parsed?.showFbIcon !== false,
+      showBrandName: parsed?.showBrandName !== false,
+      showCopyright: parsed?.showCopyright !== false,
+      muted: Boolean(parsed?.muted),
+      difficulty: ['easy', 'normal', 'hard'].includes(parsed?.difficulty) ? parsed.difficulty : 'normal',
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+function saveSettings(settingsObj) {
+  try {
+    localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settingsObj));
+  } catch {
+    // 忽略隱私模式儲存限制
+  }
+}
 
 function loadBestScores() {
   const legacyBest = Number(localStorage.getItem(STORAGE_BEST_KEY) || 0);
@@ -177,6 +215,9 @@ const dom = {
   newRecordBadge: document.getElementById('newRecordBadge'),
   btnModeToggle: document.getElementById('btnModeToggle'),
   modeLabel: document.getElementById('modeLabel'),
+  btnAlbumJump: document.getElementById('btnAlbumJump'),
+  albumHeaderBadge: document.getElementById('albumHeaderBadge'),
+  btnSettingsToggle: document.getElementById('btnSettingsToggle'),
   btnFullscreen: document.getElementById('btnFullscreen'),
   fullscreenIcon: document.getElementById('fullscreenIcon'),
   btnSoundToggle: document.getElementById('btnSoundToggle'),
@@ -184,6 +225,39 @@ const dom = {
   btnHelpToggle: document.getElementById('btnHelpToggle'),
   btnCloseHelp: document.getElementById('btnCloseHelp'),
   helpModal: document.getElementById('helpModal'),
+  mediaCaptureBar: document.getElementById('mediaCaptureBar'),
+  btnCapturePhoto: document.getElementById('btnCapturePhoto'),
+  btnToggleRecord: document.getElementById('btnToggleRecord'),
+  recordDot: document.getElementById('recordDot'),
+  recordIcon: document.getElementById('recordIcon'),
+  recordText: document.getElementById('recordText'),
+  shutterFlash: document.getElementById('shutterFlash'),
+  albumSection: document.getElementById('albumSection'),
+  albumCountChip: document.getElementById('albumCountChip'),
+  btnClearAlbum: document.getElementById('btnClearAlbum'),
+  albumEmpty: document.getElementById('albumEmpty'),
+  albumGrid: document.getElementById('albumGrid'),
+  settingsModal: document.getElementById('settingsModal'),
+  btnCloseSettings: document.getElementById('btnCloseSettings'),
+  optShowPhotoBtn: document.getElementById('optShowPhotoBtn'),
+  optShowRecordBtn: document.getElementById('optShowRecordBtn'),
+  optShowFbIcon: document.getElementById('optShowFbIcon'),
+  optShowBrandName: document.getElementById('optShowBrandName'),
+  optShowCopyright: document.getElementById('optShowCopyright'),
+  btnResetAllSettings: document.getElementById('btnResetAllSettings'),
+  mediaPreviewModal: document.getElementById('mediaPreviewModal'),
+  btnClosePreview: document.getElementById('btnClosePreview'),
+  previewTitleText: document.getElementById('previewTitleText'),
+  previewStage: document.getElementById('previewStage'),
+  btnDownloadPreview: document.getElementById('btnDownloadPreview'),
+  btnDeletePreview: document.getElementById('btnDeletePreview'),
+  siteFooter: document.getElementById('siteFooter'),
+  socialLinks: document.getElementById('socialLinks'),
+  fbLink: document.getElementById('fbLink'),
+  fbIconEl: document.getElementById('fbIconEl'),
+  brandNameEl: document.getElementById('brandNameEl'),
+  copyrightEl: document.getElementById('copyrightEl'),
+  toastBanner: document.getElementById('toastBanner'),
   touchControls: document.getElementById('touchControls'),
   btnTogglePad: document.getElementById('btnTogglePad'),
   togglePadText: document.getElementById('togglePadText'),
@@ -200,6 +274,7 @@ const ctx = dom.canvas.getContext('2d');
 class SoundEngine {
   constructor() {
     this.ctx = null;
+    this.streamDest = null;
     this.muted = false;
     this.bgmTimer = null;
     this.bgmStep = 0;
@@ -210,6 +285,9 @@ class SoundEngine {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) {
         this.ctx = new AudioCtx();
+        if (typeof this.ctx.createMediaStreamDestination === 'function') {
+          this.streamDest = this.ctx.createMediaStreamDestination();
+        }
       }
     }
     if (this.ctx && this.ctx.state === 'suspended') {
@@ -243,8 +321,16 @@ class SoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(gain);
     gain.connect(this.ctx.destination);
+    if (this.streamDest) {
+      gain.connect(this.streamDest);
+    }
     osc.start(now);
     osc.stop(now + duration);
+  }
+
+  playShutter() {
+    this.playTone(1320, 0.05, 'triangle', 0.14, 580);
+    setTimeout(() => this.playTone(1760, 0.06, 'sine', 0.1, 880), 42);
   }
 
   playLockOn() {
@@ -332,14 +418,16 @@ const sound = new SoundEngine();
 
 // ---------- 遊戲狀態 ----------
 const bestScoresMap = loadBestScores();
+const userSettings = loadSettings();
+sound.muted = userSettings.muted;
 
 const state = {
   phase: 'menu', // 'menu' | 'countdown' | 'playing' | 'paused' | 'gameover'
   mode: 'keyboard', // 'camera' | 'keyboard'
-  difficulty: 'normal',
+  difficulty: userSettings.difficulty,
   score: 0,
   bestByDiff: bestScoresMap,
-  best: bestScoresMap.normal,
+  best: bestScoresMap[userSettings.difficulty] || 0,
   combo: 0,
   maxCombo: 0,
   cleared: 0,
@@ -2213,7 +2301,604 @@ function gameLoop(now) {
   }
 
   updateTargetBanner();
+  // 若正在錄影中，同步更新合成錄影畫布
+  if (mediaState.isRecording) {
+    renderCompositeFrame();
+  }
   requestAnimationFrame(gameLoop);
+}
+
+// ---------- 顯示設定、輕提示與一鍵清除設定 ----------
+let toastTimer = null;
+function showToast(message, kind = 'info') {
+  if (!dom.toastBanner) return;
+  const iconClass =
+    kind === 'success'
+      ? 'fa-solid fa-circle-check'
+      : kind === 'warn'
+        ? 'fa-solid fa-triangle-exclamation'
+        : 'fa-solid fa-circle-info';
+  dom.toastBanner.innerHTML = `<i class="${iconClass}"></i><span>${message}</span>`;
+  dom.toastBanner.className = `toast-banner ${kind}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    dom.toastBanner.classList.add('hidden');
+  }, 2600);
+}
+
+function applySettingsToUi() {
+  // 同步設定視窗內的 checkbox 狀態
+  dom.optShowPhotoBtn.checked = userSettings.showPhotoBtn;
+  dom.optShowRecordBtn.checked = userSettings.showRecordBtn;
+  dom.optShowFbIcon.checked = userSettings.showFbIcon;
+  dom.optShowBrandName.checked = userSettings.showBrandName;
+  dom.optShowCopyright.checked = userSettings.showCopyright;
+
+  // 若正在錄影但使用者把錄影按鈕隱藏，先自動停止並保存錄影
+  if (!userSettings.showRecordBtn && mediaState.isRecording) {
+    stopRecording();
+  }
+
+  // 舞台拍照／錄影按鈕顯示控制（各自獨立）
+  dom.btnCapturePhoto.classList.toggle('hidden', !userSettings.showPhotoBtn);
+  dom.btnToggleRecord.classList.toggle('hidden', !userSettings.showRecordBtn);
+  const showCaptureBar = userSettings.showPhotoBtn || userSettings.showRecordBtn;
+  dom.mediaCaptureBar.classList.toggle('hidden', !showCaptureBar);
+
+  // 頁尾三個元素完全獨立控制顯示
+  dom.fbIconEl.classList.toggle('hidden', !userSettings.showFbIcon);
+  dom.brandNameEl.classList.toggle('hidden', !userSettings.showBrandName);
+  dom.fbLink.classList.toggle('icon-only', userSettings.showFbIcon && !userSettings.showBrandName);
+  const showSocial = userSettings.showFbIcon || userSettings.showBrandName;
+  dom.socialLinks.classList.toggle('hidden', !showSocial);
+  dom.copyrightEl.classList.toggle('hidden', !userSettings.showCopyright);
+  dom.siteFooter.classList.toggle('hidden', !showSocial && !userSettings.showCopyright);
+
+  // 音效與難度同步
+  sound.muted = userSettings.muted;
+  dom.soundIcon.className = sound.muted ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-high';
+  dom.diffBtns.forEach((b) => {
+    b.classList.toggle('active', b.dataset.diff === userSettings.difficulty);
+  });
+}
+
+function updateSetting(key, value) {
+  userSettings[key] = value;
+  saveSettings(userSettings);
+  applySettingsToUi();
+}
+
+function resetAllSettings() {
+  try {
+    localStorage.removeItem(STORAGE_SETTINGS_KEY);
+  } catch {
+    // 忽略儲存限制
+  }
+  Object.assign(userSettings, DEFAULT_SETTINGS);
+  sound.muted = false;
+  state.difficulty = DEFAULT_SETTINGS.difficulty;
+  state.best = state.bestByDiff[state.difficulty] || 0;
+  updateHud();
+  applySettingsToUi();
+  if (typeof window.__resetMascotPos === 'function') {
+    window.__resetMascotPos();
+  }
+  showToast('已一鍵清除並恢復全部預設設定', 'success');
+}
+
+// ---------- 拍照、錄影合成與相簿區（IndexedDB 持久化） ----------
+const ALBUM_DB_NAME = 'motion_wall_dodge_album_v1';
+const ALBUM_STORE_NAME = 'media';
+
+const captureCanvas = document.createElement('canvas');
+const captureCtx = captureCanvas.getContext('2d');
+
+const mediaState = {
+  items: [], // { id, type, blob, url, mimeType, ext, createdAt, durationSec, mode, score }
+  isRecording: false,
+  recorder: null,
+  chunks: [],
+  recordStartedAt: 0,
+  recordTimerId: null,
+  recordMimeType: 'video/webm',
+  previewItemId: null,
+  db: null,
+};
+
+function openAlbumDb() {
+  return new Promise((resolve) => {
+    if (!window.indexedDB) {
+      resolve(null);
+      return;
+    }
+    const req = window.indexedDB.open(ALBUM_DB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(ALBUM_STORE_NAME)) {
+        db.createObjectStore(ALBUM_STORE_NAME, { keyPath: 'id' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => resolve(null);
+  });
+}
+
+async function persistAlbumItem(item) {
+  if (!mediaState.db) return;
+  try {
+    const tx = mediaState.db.transaction(ALBUM_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(ALBUM_STORE_NAME);
+    store.put({
+      id: item.id,
+      type: item.type,
+      blob: item.blob,
+      mimeType: item.mimeType,
+      ext: item.ext,
+      createdAt: item.createdAt,
+      durationSec: item.durationSec,
+      mode: item.mode,
+      score: item.score,
+    });
+  } catch (err) {
+    console.warn('相簿寫入 IndexedDB 失敗：', err);
+  }
+}
+
+async function removeAlbumItemFromDb(id) {
+  if (!mediaState.db) return;
+  try {
+    const tx = mediaState.db.transaction(ALBUM_STORE_NAME, 'readwrite');
+    tx.objectStore(ALBUM_STORE_NAME).delete(id);
+  } catch {
+    // 忽略刪除異常
+  }
+}
+
+async function clearAlbumDb() {
+  if (!mediaState.db) return;
+  try {
+    const tx = mediaState.db.transaction(ALBUM_STORE_NAME, 'readwrite');
+    tx.objectStore(ALBUM_STORE_NAME).clear();
+  } catch {
+    // 忽略清除異常
+  }
+}
+
+function formatDuration(sec) {
+  const s = Math.max(0, Math.round(sec));
+  const mm = String(Math.floor(s / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
+  return `${mm}:${ss}`;
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatTimestamp(ms) {
+  const d = new Date(ms);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
+// 合成舞台目前畫面（體感模式包含等比例鏡像攝影機影像 + 主畫布）
+function renderCompositeFrame(lockSize = false) {
+  const targetW = dom.canvas.width || state.canvasWidth;
+  const targetH = dom.canvas.height || state.canvasHeight;
+  if (!lockSize && (captureCanvas.width !== targetW || captureCanvas.height !== targetH)) {
+    captureCanvas.width = targetW;
+    captureCanvas.height = targetH;
+  } else if (captureCanvas.width === 0 || captureCanvas.height === 0) {
+    captureCanvas.width = Math.max(640, targetW);
+    captureCanvas.height = Math.max(360, targetH);
+  }
+
+  const cw = captureCanvas.width;
+  const ch = captureCanvas.height;
+  captureCtx.clearRect(0, 0, cw, ch);
+
+  // 若體感模式啟用中，先把鏡像攝影機畫面以 cover 等比畫入底層
+  if (state.mode === 'camera' && dom.video.readyState >= 2 && dom.video.videoWidth > 0) {
+    const vw = dom.video.videoWidth;
+    const vh = dom.video.videoHeight;
+    const videoAspect = vw / vh;
+    const canvasAspect = cw / ch;
+    let sx = 0;
+    let sy = 0;
+    let sw = vw;
+    let sh = vh;
+    if (videoAspect > canvasAspect) {
+      sw = vh * canvasAspect;
+      sx = (vw - sw) * 0.5;
+    } else {
+      sh = vw / canvasAspect;
+      sy = (vh - sh) * 0.5;
+    }
+    captureCtx.save();
+    captureCtx.translate(cw, 0);
+    captureCtx.scale(-1, 1);
+    captureCtx.drawImage(dom.video, sx, sy, sw, sh, 0, 0, cw, ch);
+    captureCtx.restore();
+  } else {
+    captureCtx.fillStyle = '#080d22';
+    captureCtx.fillRect(0, 0, cw, ch);
+  }
+
+  // 疊加遊戲主畫布（牆壁、骨架／角色、粒子、特效）
+  captureCtx.drawImage(dom.canvas, 0, 0, cw, ch);
+  return captureCanvas;
+}
+
+function addAlbumItem({ type, blob, mimeType, ext, durationSec = 0 }) {
+  const id = `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const item = {
+    id,
+    type,
+    blob,
+    url: URL.createObjectURL(blob),
+    mimeType,
+    ext,
+    createdAt: Date.now(),
+    durationSec,
+    mode: state.mode === 'camera' ? '體感模式' : '鍵盤／觸控',
+    score: state.score,
+  };
+  mediaState.items.unshift(item);
+  persistAlbumItem(item);
+  renderAlbum();
+  return item;
+}
+
+function downloadAlbumItem(item) {
+  if (!item) return;
+  const a = document.createElement('a');
+  const stamp = new Date(item.createdAt).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  a.href = item.url;
+  a.download = `motion-wall-${item.type}-${stamp}.${item.ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+function deleteAlbumItem(id) {
+  const idx = mediaState.items.findIndex((x) => x.id === id);
+  if (idx === -1) return;
+  const [removed] = mediaState.items.splice(idx, 1);
+  if (removed?.url) {
+    URL.revokeObjectURL(removed.url);
+  }
+  removeAlbumItemFromDb(id);
+  if (mediaState.previewItemId === id) {
+    closeMediaPreview();
+  }
+  renderAlbum();
+  showToast('已從相簿區移除檔案', 'info');
+}
+
+function clearAllAlbumItems() {
+  if (mediaState.items.length === 0) return;
+  mediaState.items.forEach((item) => {
+    if (item.url) URL.revokeObjectURL(item.url);
+  });
+  mediaState.items = [];
+  clearAlbumDb();
+  closeMediaPreview();
+  renderAlbum();
+  showToast('已清空相簿區全部照片與影片', 'success');
+}
+
+function openMediaPreview(id) {
+  const item = mediaState.items.find((x) => x.id === id);
+  if (!item) return;
+  mediaState.previewItemId = id;
+  dom.previewTitleText.textContent =
+    item.type === 'photo'
+      ? `照片預覽｜${formatTimestamp(item.createdAt)}`
+      : `影片預覽（${formatDuration(item.durationSec)}）｜${formatTimestamp(item.createdAt)}`;
+
+  dom.previewStage.innerHTML = '';
+  if (item.type === 'photo') {
+    const img = document.createElement('img');
+    img.src = item.url;
+    img.alt = '相簿照片預覽';
+    dom.previewStage.appendChild(img);
+  } else {
+    const video = document.createElement('video');
+    video.src = item.url;
+    video.controls = true;
+    video.autoplay = true;
+    video.playsInline = true;
+    dom.previewStage.appendChild(video);
+  }
+  dom.mediaPreviewModal.classList.remove('hidden');
+}
+
+function closeMediaPreview() {
+  const activeVideo = dom.previewStage.querySelector('video');
+  if (activeVideo) {
+    activeVideo.pause();
+    activeVideo.src = '';
+  }
+  dom.previewStage.innerHTML = '';
+  mediaState.previewItemId = null;
+  dom.mediaPreviewModal.classList.add('hidden');
+}
+
+function renderAlbum() {
+  const count = mediaState.items.length;
+  dom.albumCountChip.textContent = `${count} 個檔案`;
+  dom.albumHeaderBadge.textContent = String(count);
+  dom.albumHeaderBadge.classList.toggle('hidden', count === 0);
+  dom.btnClearAlbum.classList.toggle('hidden', count === 0);
+  dom.albumEmpty.classList.toggle('hidden', count > 0);
+  dom.albumGrid.classList.toggle('hidden', count === 0);
+
+  if (count === 0) {
+    dom.albumGrid.innerHTML = '';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  mediaState.items.forEach((item) => {
+    const card = document.createElement('article');
+    card.className = 'album-card';
+
+    const thumbBtn = document.createElement('button');
+    thumbBtn.type = 'button';
+    thumbBtn.className = 'album-thumb';
+    thumbBtn.title = '點擊放大檢視';
+    thumbBtn.addEventListener('click', () => openMediaPreview(item.id));
+
+    if (item.type === 'photo') {
+      const img = document.createElement('img');
+      img.src = item.url;
+      img.alt = '遊戲拍照作品';
+      img.loading = 'lazy';
+      thumbBtn.appendChild(img);
+    } else {
+      const vid = document.createElement('video');
+      vid.src = item.url;
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'metadata';
+      thumbBtn.appendChild(vid);
+
+      const playIcon = document.createElement('span');
+      playIcon.className = 'album-play-badge';
+      playIcon.innerHTML = '<i class="fa-solid fa-play"></i>';
+      thumbBtn.appendChild(playIcon);
+    }
+
+    const typeTag = document.createElement('span');
+    typeTag.className = `album-type-tag ${item.type}`;
+    typeTag.innerHTML =
+      item.type === 'photo'
+        ? '<i class="fa-solid fa-camera"></i> 照片'
+        : `<i class="fa-solid fa-video"></i> ${formatDuration(item.durationSec)}`;
+    thumbBtn.appendChild(typeTag);
+
+    const meta = document.createElement('div');
+    meta.className = 'album-meta';
+    meta.innerHTML = `
+      <span class="album-time">${formatTimestamp(item.createdAt)} · ${item.mode}</span>
+      <span class="album-size">${formatBytes(item.blob.size)}</span>
+    `;
+
+    const actions = document.createElement('div');
+    actions.className = 'album-card-actions';
+
+    const btnView = document.createElement('button');
+    btnView.type = 'button';
+    btnView.className = 'album-mini-btn';
+    btnView.title = '檢視';
+    btnView.innerHTML = '<i class="fa-solid fa-expand"></i><span>檢視</span>';
+    btnView.addEventListener('click', () => openMediaPreview(item.id));
+
+    const btnSave = document.createElement('button');
+    btnSave.type = 'button';
+    btnSave.className = 'album-mini-btn primary';
+    btnSave.title = '下載';
+    btnSave.innerHTML = '<i class="fa-solid fa-download"></i><span>下載</span>';
+    btnSave.addEventListener('click', () => downloadAlbumItem(item));
+
+    const btnDel = document.createElement('button');
+    btnDel.type = 'button';
+    btnDel.className = 'album-mini-btn danger';
+    btnDel.title = '刪除';
+    btnDel.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+    btnDel.addEventListener('click', () => deleteAlbumItem(item.id));
+
+    actions.append(btnView, btnSave, btnDel);
+    card.append(thumbBtn, meta, actions);
+    frag.appendChild(card);
+  });
+
+  dom.albumGrid.innerHTML = '';
+  dom.albumGrid.appendChild(frag);
+}
+
+async function initAlbum() {
+  mediaState.db = await openAlbumDb();
+  if (!mediaState.db) {
+    renderAlbum();
+    return;
+  }
+  try {
+    const records = await new Promise((resolve) => {
+      const tx = mediaState.db.transaction(ALBUM_STORE_NAME, 'readonly');
+      const req = tx.objectStore(ALBUM_STORE_NAME).getAll();
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => resolve([]);
+    });
+    records.sort((a, b) => b.createdAt - a.createdAt);
+    mediaState.items = records.map((r) => ({
+      ...r,
+      url: URL.createObjectURL(r.blob),
+    }));
+  } catch {
+    mediaState.items = [];
+  }
+  renderAlbum();
+}
+
+function capturePhoto() {
+  sound.ensure();
+  sound.playShutter();
+
+  // 快門閃光動畫
+  dom.shutterFlash.classList.remove('active');
+  void dom.shutterFlash.offsetWidth;
+  dom.shutterFlash.classList.add('active');
+
+  const canvasEl = renderCompositeFrame(mediaState.isRecording);
+  canvasEl.toBlob(
+    (blob) => {
+      if (!blob) {
+        showToast('拍照失敗，請再試一次', 'warn');
+        return;
+      }
+      addAlbumItem({
+        type: 'photo',
+        blob,
+        mimeType: 'image/png',
+        ext: 'png',
+      });
+      showToast('已拍照並放入精彩相簿區！', 'success');
+    },
+    'image/png',
+    0.95
+  );
+}
+
+function pickSupportedVideoMime() {
+  if (typeof MediaRecorder === 'undefined') return null;
+  const candidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+    'video/mp4',
+  ];
+  for (const mime of candidates) {
+    if (typeof MediaRecorder.isTypeSupported !== 'function' || MediaRecorder.isTypeSupported(mime)) {
+      return mime;
+    }
+  }
+  return '';
+}
+
+function updateRecordUi(active) {
+  dom.btnToggleRecord.classList.toggle('recording', active);
+  dom.recordIcon.className = active ? 'fa-solid fa-stop' : 'fa-solid fa-video';
+  if (!active) {
+    dom.recordText.textContent = '錄影';
+    return;
+  }
+  const elapsed = (Date.now() - mediaState.recordStartedAt) / 1000;
+  dom.recordText.textContent = `停止 ${formatDuration(elapsed)}`;
+}
+
+function startRecording() {
+  if (mediaState.isRecording) return;
+  if (typeof MediaRecorder === 'undefined' || typeof captureCanvas.captureStream !== 'function') {
+    showToast('目前瀏覽器不支援畫面錄影功能', 'warn');
+    return;
+  }
+
+  sound.ensure();
+  renderCompositeFrame(false);
+  const canvasStream = captureCanvas.captureStream(30);
+  const tracks = [...canvasStream.getVideoTracks()];
+  const audioTracks = sound.streamDest?.stream?.getAudioTracks?.() || [];
+  if (audioTracks.length > 0 && !sound.muted) {
+    tracks.push(...audioTracks);
+  }
+  const combinedStream = new MediaStream(tracks);
+  const mime = pickSupportedVideoMime();
+
+  let recorder = null;
+  try {
+    recorder = mime ? new MediaRecorder(combinedStream, { mimeType: mime }) : new MediaRecorder(combinedStream);
+  } catch {
+    // 若合併音軌或編碼選項不支援，退回純畫面錄影
+    try {
+      recorder = new MediaRecorder(canvasStream);
+    } catch (err) {
+      console.warn('無法啟動錄影：', err);
+      showToast('錄影啟動失敗，請更換瀏覽器或重試', 'warn');
+      return;
+    }
+  }
+
+  mediaState.chunks = [];
+  mediaState.recorder = recorder;
+  mediaState.isRecording = true;
+  mediaState.recordStartedAt = Date.now();
+  mediaState.recordMimeType = recorder.mimeType || mime || 'video/webm';
+
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) {
+      mediaState.chunks.push(e.data);
+    }
+  };
+
+  recorder.onstop = () => {
+    const durationSec = Math.max(1, (Date.now() - mediaState.recordStartedAt) / 1000);
+    const actualMime = mediaState.recordMimeType || 'video/webm';
+    const ext = actualMime.includes('mp4') ? 'mp4' : 'webm';
+    const blob = new Blob(mediaState.chunks, { type: actualMime });
+
+    mediaState.isRecording = false;
+    mediaState.recorder = null;
+    mediaState.chunks = [];
+    clearInterval(mediaState.recordTimerId);
+    mediaState.recordTimerId = null;
+    updateRecordUi(false);
+
+    if (blob.size > 0) {
+      addAlbumItem({
+        type: 'video',
+        blob,
+        mimeType: actualMime,
+        ext,
+        durationSec,
+      });
+      showToast(`錄影完成（${formatDuration(durationSec)}），已放入精彩相簿區！`, 'success');
+    } else {
+      showToast('錄影時間過短，未產生檔案', 'warn');
+    }
+  };
+
+  recorder.start(250);
+  updateRecordUi(true);
+  mediaState.recordTimerId = setInterval(() => updateRecordUi(true), 400);
+  showToast('開始錄影！再次點擊「停止」即可存入相簿區', 'info');
+}
+
+function stopRecording() {
+  if (!mediaState.isRecording || !mediaState.recorder) return;
+  try {
+    if (mediaState.recorder.state !== 'inactive') {
+      mediaState.recorder.stop();
+    }
+  } catch {
+    mediaState.isRecording = false;
+    clearInterval(mediaState.recordTimerId);
+    updateRecordUi(false);
+  }
+}
+
+function toggleRecording() {
+  if (mediaState.isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
 }
 
 // ---------- 事件綁定 ----------
@@ -2222,10 +2907,51 @@ dom.diffBtns.forEach((btn) => {
     dom.diffBtns.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     state.difficulty = btn.dataset.diff;
+    userSettings.difficulty = state.difficulty;
+    saveSettings(userSettings);
     state.best = state.bestByDiff[state.difficulty] || 0;
     updateHud();
   });
 });
+
+// 拍照與錄影按鈕
+dom.btnCapturePhoto.addEventListener('click', capturePhoto);
+dom.btnToggleRecord.addEventListener('click', toggleRecording);
+
+// 相簿跳轉與管理
+dom.btnAlbumJump.addEventListener('click', () => {
+  dom.albumSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+dom.btnClearAlbum.addEventListener('click', clearAllAlbumItems);
+
+// 相簿燈箱控制
+dom.btnClosePreview.addEventListener('click', closeMediaPreview);
+dom.mediaPreviewModal.addEventListener('click', (e) => {
+  if (e.target === dom.mediaPreviewModal) closeMediaPreview();
+});
+dom.btnDownloadPreview.addEventListener('click', () => {
+  const item = mediaState.items.find((x) => x.id === mediaState.previewItemId);
+  downloadAlbumItem(item);
+});
+dom.btnDeletePreview.addEventListener('click', () => {
+  if (mediaState.previewItemId) {
+    deleteAlbumItem(mediaState.previewItemId);
+  }
+});
+
+// 設定面板開關與分開控制
+dom.btnSettingsToggle.addEventListener('click', () => dom.settingsModal.classList.remove('hidden'));
+dom.btnCloseSettings.addEventListener('click', () => dom.settingsModal.classList.add('hidden'));
+dom.settingsModal.addEventListener('click', (e) => {
+  if (e.target === dom.settingsModal) dom.settingsModal.classList.add('hidden');
+});
+
+dom.optShowPhotoBtn.addEventListener('change', (e) => updateSetting('showPhotoBtn', e.target.checked));
+dom.optShowRecordBtn.addEventListener('change', (e) => updateSetting('showRecordBtn', e.target.checked));
+dom.optShowFbIcon.addEventListener('change', (e) => updateSetting('showFbIcon', e.target.checked));
+dom.optShowBrandName.addEventListener('change', (e) => updateSetting('showBrandName', e.target.checked));
+dom.optShowCopyright.addEventListener('change', (e) => updateSetting('showCopyright', e.target.checked));
+dom.btnResetAllSettings.addEventListener('click', resetAllSettings);
 
 dom.btnTogglePad.addEventListener('click', () => {
   const isCurrentlyCollapsed = dom.posePad.classList.contains('hidden');
@@ -2290,6 +3016,8 @@ dom.btnModeToggle.addEventListener('click', async () => {
 
 dom.btnSoundToggle.addEventListener('click', () => {
   const muted = sound.toggleMute();
+  userSettings.muted = muted;
+  saveSettings(userSettings);
   dom.soundIcon.className = muted ? 'fa-solid fa-volume-xmark' : 'fa-solid fa-volume-high';
 });
 
@@ -2344,7 +3072,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Escape') {
-    if (!dom.helpModal.classList.contains('hidden')) {
+    if (!dom.mediaPreviewModal.classList.contains('hidden')) {
+      closeMediaPreview();
+    } else if (!dom.settingsModal.classList.contains('hidden')) {
+      dom.settingsModal.classList.add('hidden');
+    } else if (!dom.helpModal.classList.contains('hidden')) {
       dom.helpModal.classList.add('hidden');
     } else if (state.phase === 'playing' || state.phase === 'paused') {
       togglePause();
@@ -2416,6 +3148,16 @@ window.addEventListener('keydown', (e) => {
   window.addEventListener('pointerup', stopDrag);
   window.addEventListener('pointercancel', stopDrag);
 
+  window.__resetMascotPos = () => {
+    hasMoved = false;
+    dragging = false;
+    el.classList.remove('dragging');
+    el.style.left = '';
+    el.style.top = '';
+    el.style.right = '';
+    el.style.bottom = '';
+  };
+
   window.addEventListener('resize', () => {
     if (!hasMoved) return;
     // 手機窄螢幕時回到左下角安全位置，避免遮擋中間內容
@@ -2436,5 +3178,7 @@ window.addEventListener('keydown', (e) => {
   });
 })();
 
-// 啟動主繪圖迴圈
+// 套用初始設定與載入相簿區，並啟動主繪圖迴圈
+applySettingsToUi();
+initAlbum();
 requestAnimationFrame(gameLoop);
