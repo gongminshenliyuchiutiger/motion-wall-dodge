@@ -1195,194 +1195,225 @@ function drawBackgroundTunnel(dt) {
 const wallBuffer = document.createElement('canvas');
 const wallCtx = wallBuffer.getContext('2d');
 
-// 取得各種姿勢的平滑標準化人型關節座標（原點為牆壁中心，單位為人物基準尺寸 s）
+// 取得各種姿勢的動感標準化人型關節座標（原點為牆壁中心，單位為人物基準尺寸 s）
 function getHumanoidPose(poseId) {
   const poses = {
     NEUTRAL: {
       offsetX: 0,
-      head: [0, -0.34],
+      headTilt: 0,
+      head: [0, -0.35],
       neck: [0, -0.22],
-      lShoulder: [-0.15, -0.18],
-      rShoulder: [0.15, -0.18],
+      lShoulder: [-0.145, -0.18],
+      rShoulder: [0.145, -0.18],
       lElbow: [-0.21, -0.02],
       rElbow: [0.21, -0.02],
-      lHand: [-0.24, 0.13],
-      rHand: [0.24, 0.13],
-      torsoTopL: [-0.13, -0.2],
-      torsoTopR: [0.13, -0.2],
-      torsoBotL: [-0.1, 0.08],
-      torsoBotR: [0.1, 0.08],
-      lHip: [-0.08, 0.09],
-      rHip: [0.08, 0.09],
-      lKnee: [-0.11, 0.25],
-      rKnee: [0.11, 0.25],
-      lFoot: [-0.13, 0.4],
-      rFoot: [0.13, 0.4],
+      lHand: [-0.19, 0.12],
+      rHand: [0.19, 0.12],
+      waistL: [-0.095, -0.03],
+      waistR: [0.095, -0.03],
+      lHip: [-0.09, 0.08],
+      rHip: [0.09, 0.08],
+      lKnee: [-0.12, 0.24],
+      rKnee: [0.12, 0.24],
+      lFoot: [-0.15, 0.41],
+      rFoot: [0.15, 0.41],
+      lToe: [-0.2, 0.425],
+      rToe: [0.2, 0.425],
     },
     LEFT: {
-      offsetX: -0.25,
-      head: [-0.02, -0.33],
-      neck: [-0.01, -0.21],
-      lShoulder: [-0.16, -0.16],
-      rShoulder: [0.13, -0.18],
-      lElbow: [-0.24, -0.01],
-      rElbow: [0.21, -0.04],
-      lHand: [-0.2, 0.12],
-      rHand: [0.26, 0.08],
-      torsoTopL: [-0.14, -0.18],
-      torsoTopR: [0.12, -0.2],
-      torsoBotL: [-0.1, 0.09],
-      torsoBotR: [0.09, 0.08],
+      offsetX: -0.24,
+      headTilt: -0.22,
+      head: [-0.09, -0.3],
+      neck: [-0.05, -0.18],
+      lShoulder: [-0.19, -0.13],
+      rShoulder: [0.09, -0.16],
+      lElbow: [-0.29, -0.01],
+      rElbow: [0.23, -0.07],
+      lHand: [-0.23, 0.11],
+      rHand: [0.32, 0.04],
+      waistL: [-0.11, -0.01],
+      waistR: [0.07, -0.02],
       lHip: [-0.08, 0.1],
       rHip: [0.08, 0.09],
-      lKnee: [-0.14, 0.25],
-      rKnee: [0.12, 0.26],
-      lFoot: [-0.16, 0.4],
-      rFoot: [0.15, 0.4],
+      lKnee: [-0.22, 0.24],
+      rKnee: [0.16, 0.25],
+      lFoot: [-0.25, 0.41],
+      rFoot: [0.24, 0.41],
+      lToe: [-0.31, 0.425],
+      rToe: [0.29, 0.425],
     },
     RIGHT: {
-      offsetX: 0.25,
-      head: [0.02, -0.33],
-      neck: [0.01, -0.21],
-      lShoulder: [-0.13, -0.18],
-      rShoulder: [0.16, -0.16],
-      lElbow: [-0.21, -0.04],
-      rElbow: [0.24, -0.01],
-      lHand: [-0.26, 0.08],
-      rHand: [0.2, 0.12],
-      torsoTopL: [-0.12, -0.2],
-      torsoTopR: [0.14, -0.18],
-      torsoBotL: [-0.09, 0.08],
-      torsoBotR: [0.1, 0.09],
+      offsetX: 0.24,
+      headTilt: 0.22,
+      head: [0.09, -0.3],
+      neck: [0.05, -0.18],
+      lShoulder: [-0.09, -0.16],
+      rShoulder: [0.19, -0.13],
+      lElbow: [-0.23, -0.07],
+      rElbow: [0.29, -0.01],
+      lHand: [-0.32, 0.04],
+      rHand: [0.23, 0.11],
+      waistL: [-0.07, -0.02],
+      waistR: [0.11, -0.01],
       lHip: [-0.08, 0.09],
       rHip: [0.08, 0.1],
-      lKnee: [-0.12, 0.26],
-      rKnee: [0.14, 0.25],
-      lFoot: [-0.15, 0.4],
-      rFoot: [0.16, 0.4],
+      lKnee: [-0.16, 0.25],
+      rKnee: [0.22, 0.24],
+      lFoot: [-0.24, 0.41],
+      rFoot: [0.25, 0.41],
+      lToe: [-0.29, 0.425],
+      rToe: [0.31, 0.425],
     },
     DUCK: {
       offsetX: 0,
-      head: [0, 0.06],
-      neck: [0, 0.15],
-      lShoulder: [-0.16, 0.16],
-      rShoulder: [0.16, 0.16],
-      lElbow: [-0.25, 0.11],
-      rElbow: [0.25, 0.11],
-      lHand: [-0.14, 0.01],
-      rHand: [0.14, 0.01],
-      torsoTopL: [-0.14, 0.16],
-      torsoTopR: [0.14, 0.16],
-      torsoBotL: [-0.12, 0.3],
-      torsoBotR: [0.12, 0.3],
-      lHip: [-0.1, 0.3],
-      rHip: [0.1, 0.3],
-      lKnee: [-0.26, 0.26],
-      rKnee: [0.26, 0.26],
-      lFoot: [-0.22, 0.42],
-      rFoot: [0.22, 0.42],
+      headTilt: 0.08,
+      head: [0, 0.03],
+      neck: [0, 0.12],
+      lShoulder: [-0.15, 0.15],
+      rShoulder: [0.15, 0.15],
+      lElbow: [-0.24, 0.12],
+      rElbow: [0.24, 0.12],
+      lHand: [-0.13, 0.0],
+      rHand: [0.13, 0.0],
+      waistL: [-0.12, 0.22],
+      waistR: [0.12, 0.22],
+      lHip: [-0.11, 0.29],
+      rHip: [0.11, 0.29],
+      lKnee: [-0.28, 0.25],
+      rKnee: [0.28, 0.25],
+      lFoot: [-0.21, 0.42],
+      rFoot: [0.21, 0.42],
+      lToe: [-0.27, 0.435],
+      rToe: [0.27, 0.435],
     },
     HANDS_UP: {
       offsetX: 0,
-      head: [0, -0.22],
-      neck: [0, -0.11],
-      lShoulder: [-0.15, -0.07],
-      rShoulder: [0.15, -0.07],
-      lElbow: [-0.22, -0.24],
-      rElbow: [0.22, -0.24],
-      lHand: [-0.17, -0.43],
-      rHand: [0.17, -0.43],
-      torsoTopL: [-0.13, -0.09],
-      torsoTopR: [0.13, -0.09],
-      torsoBotL: [-0.1, 0.16],
-      torsoBotR: [0.1, 0.16],
-      lHip: [-0.08, 0.17],
-      rHip: [0.08, 0.17],
-      lKnee: [-0.11, 0.31],
-      rKnee: [0.11, 0.31],
-      lFoot: [-0.13, 0.44],
-      rFoot: [0.13, 0.44],
+      headTilt: 0,
+      head: [0, -0.24],
+      neck: [0, -0.12],
+      lShoulder: [-0.145, -0.08],
+      rShoulder: [0.145, -0.08],
+      lElbow: [-0.25, -0.23],
+      rElbow: [0.25, -0.23],
+      lHand: [-0.2, -0.43],
+      rHand: [0.2, -0.43],
+      waistL: [-0.09, 0.05],
+      waistR: [0.09, 0.05],
+      lHip: [-0.09, 0.15],
+      rHip: [0.09, 0.15],
+      lKnee: [-0.15, 0.29],
+      rKnee: [0.15, 0.29],
+      lFoot: [-0.18, 0.43],
+      rFoot: [0.18, 0.43],
+      lToe: [-0.23, 0.445],
+      rToe: [0.23, 0.445],
     },
     T_POSE: {
       offsetX: 0,
-      head: [0, -0.32],
+      headTilt: 0,
+      head: [0, -0.33],
       neck: [0, -0.2],
-      lShoulder: [-0.15, -0.15],
-      rShoulder: [0.15, -0.15],
-      lElbow: [-0.31, -0.15],
-      rElbow: [0.31, -0.15],
-      lHand: [-0.47, -0.15],
-      rHand: [0.47, -0.15],
-      torsoTopL: [-0.13, -0.17],
-      torsoTopR: [0.13, -0.17],
-      torsoBotL: [-0.1, 0.09],
-      torsoBotR: [0.1, 0.09],
-      lHip: [-0.08, 0.1],
-      rHip: [0.08, 0.1],
-      lKnee: [-0.11, 0.26],
-      rKnee: [0.11, 0.26],
-      lFoot: [-0.14, 0.41],
-      rFoot: [0.14, 0.41],
+      lShoulder: [-0.145, -0.15],
+      rShoulder: [0.145, -0.15],
+      lElbow: [-0.31, -0.14],
+      rElbow: [0.31, -0.14],
+      lHand: [-0.46, -0.18],
+      rHand: [0.46, -0.18],
+      waistL: [-0.09, -0.02],
+      waistR: [0.09, -0.02],
+      lHip: [-0.09, 0.09],
+      rHip: [0.09, 0.09],
+      lKnee: [-0.16, 0.25],
+      rKnee: [0.16, 0.25],
+      lFoot: [-0.21, 0.41],
+      rFoot: [0.21, 0.41],
+      lToe: [-0.26, 0.425],
+      rToe: [0.26, 0.425],
     },
     LEFT_UP: {
-      offsetX: 0,
-      head: [0, -0.24],
-      neck: [0, -0.12],
-      lShoulder: [-0.15, -0.08],
-      rShoulder: [0.15, -0.08],
-      lElbow: [-0.23, -0.25],
-      rElbow: [0.22, 0.06],
-      lHand: [-0.18, -0.44],
-      rHand: [0.26, 0.2],
-      torsoTopL: [-0.13, -0.1],
-      torsoTopR: [0.13, -0.1],
-      torsoBotL: [-0.1, 0.15],
-      torsoBotR: [0.1, 0.15],
-      lHip: [-0.08, 0.16],
-      rHip: [0.08, 0.16],
-      lKnee: [-0.11, 0.3],
-      rKnee: [0.11, 0.3],
-      lFoot: [-0.13, 0.44],
-      rFoot: [0.13, 0.44],
+      offsetX: -0.02,
+      headTilt: -0.12,
+      head: [-0.02, -0.25],
+      neck: [-0.01, -0.13],
+      lShoulder: [-0.15, -0.1],
+      rShoulder: [0.14, -0.07],
+      lElbow: [-0.26, -0.25],
+      rElbow: [0.26, 0.02],
+      lHand: [-0.21, -0.44],
+      rHand: [0.15, 0.09],
+      waistL: [-0.095, 0.04],
+      waistR: [0.085, 0.05],
+      lHip: [-0.09, 0.14],
+      rHip: [0.09, 0.15],
+      lKnee: [-0.15, 0.29],
+      rKnee: [0.13, 0.29],
+      lFoot: [-0.19, 0.43],
+      rFoot: [0.15, 0.43],
+      lToe: [-0.24, 0.445],
+      rToe: [0.2, 0.445],
     },
     RIGHT_UP: {
-      offsetX: 0,
-      head: [0, -0.24],
-      neck: [0, -0.12],
-      lShoulder: [-0.15, -0.08],
-      rShoulder: [0.15, -0.08],
-      lElbow: [-0.22, 0.06],
-      rElbow: [0.23, -0.25],
-      lHand: [-0.26, 0.2],
-      rHand: [0.18, -0.44],
-      torsoTopL: [-0.13, -0.1],
-      torsoTopR: [0.13, -0.1],
-      torsoBotL: [-0.1, 0.15],
-      torsoBotR: [0.1, 0.15],
-      lHip: [-0.08, 0.16],
-      rHip: [0.08, 0.16],
-      lKnee: [-0.11, 0.3],
-      rKnee: [0.11, 0.3],
-      lFoot: [-0.13, 0.44],
-      rFoot: [0.13, 0.44],
+      offsetX: 0.02,
+      headTilt: 0.12,
+      head: [0.02, -0.25],
+      neck: [0.01, -0.13],
+      lShoulder: [-0.14, -0.07],
+      rShoulder: [0.15, -0.1],
+      lElbow: [-0.26, 0.02],
+      rElbow: [0.26, -0.25],
+      lHand: [-0.15, 0.09],
+      rHand: [0.21, -0.44],
+      waistL: [-0.085, 0.05],
+      waistR: [0.095, 0.04],
+      lHip: [-0.09, 0.15],
+      rHip: [0.09, 0.14],
+      lKnee: [-0.13, 0.29],
+      rKnee: [0.15, 0.29],
+      lFoot: [-0.15, 0.43],
+      rFoot: [0.19, 0.43],
+      lToe: [-0.2, 0.445],
+      rToe: [0.24, 0.445],
     },
   };
   return poses[poseId] || poses.NEUTRAL;
 }
 
-// 繪製圓潤平滑的人型剪影（供挖洞與霓虹描邊共用）
-function paintHumanoidShape(targetCtx, poseId, rw, rh, offsetX = 0, offsetY = 0, inflate = 1.0, fillColor = '#000') {
-  const p = getHumanoidPose(poseId);
+// 繪製上粗下細的平滑有機膠囊肢體（取代僵硬等粗直線）
+function drawTaperedSegment(targetCtx, x1, y1, r1, x2, y2, r2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.001) {
+    targetCtx.beginPath();
+    targetCtx.arc(x1, y1, Math.max(r1, r2), 0, Math.PI * 2);
+    targetCtx.fill();
+    return;
+  }
+  const nx = -dy / dist;
+  const ny = dx / dist;
+
+  targetCtx.beginPath();
+  targetCtx.moveTo(x1 + nx * r1, y1 + ny * r1);
+  targetCtx.lineTo(x2 + nx * r2, y2 + ny * r2);
+  targetCtx.lineTo(x2 - nx * r2, y2 - ny * r2);
+  targetCtx.lineTo(x1 - nx * r1, y1 - ny * r1);
+  targetCtx.closePath();
+  targetCtx.fill();
+
+  targetCtx.beginPath();
+  targetCtx.arc(x1, y1, r1, 0, Math.PI * 2);
+  targetCtx.arc(x2, y2, r2, 0, Math.PI * 2);
+  targetCtx.fill();
+}
+
+// 繪製圓潤平滑且具人體曲線的剪影（供牆壁挖洞、霓虹描邊與參賽者共用）
+function paintHumanoidShape(targetCtx, poseOrId, rw, rh, offsetX = 0, offsetY = 0, inflate = 1.0, fillColor = '#000') {
+  const p = typeof poseOrId === 'string' ? getHumanoidPose(poseOrId) : poseOrId;
   const s = Math.min(rw, rh) * 0.92;
   const ox = p.offsetX * rw + offsetX;
   const oy = offsetY;
 
   const pt = (coord) => [ox + coord[0] * s, oy + coord[1] * s];
-  const armW = s * 0.095 * inflate;
-  const legW = s * 0.118 * inflate;
-  const headR = s * 0.098 * inflate;
-  const neckW = s * 0.088 * inflate;
-  const shoulderW = s * 0.125 * inflate;
 
   targetCtx.save();
   targetCtx.fillStyle = fillColor;
@@ -1390,89 +1421,94 @@ function paintHumanoidShape(targetCtx, poseId, rw, rh, offsetX = 0, offsetY = 0,
   targetCtx.lineCap = 'round';
   targetCtx.lineJoin = 'round';
 
-  // 頭部
+  // 1) 修長圓潤的橢圓頭部（帶自然傾斜）
   const [hx, hy] = pt(p.head);
+  const headRx = s * 0.086 * inflate;
+  const headRy = s * 0.104 * inflate;
+  targetCtx.save();
+  targetCtx.translate(hx, hy);
+  targetCtx.rotate(p.headTilt || 0);
   targetCtx.beginPath();
-  targetCtx.arc(hx, hy, headR, 0, Math.PI * 2);
+  targetCtx.ellipse(0, 0, headRx, headRy, 0, 0, Math.PI * 2);
   targetCtx.fill();
+  targetCtx.restore();
 
-  // 脖子
+  // 2) 頸部與斜方肌平滑銜接
   const [nx, ny] = pt(p.neck);
-  targetCtx.lineWidth = neckW;
-  targetCtx.beginPath();
-  targetCtx.moveTo(hx, hy + headR * 0.55);
-  targetCtx.lineTo(nx, ny + s * 0.04);
-  targetCtx.stroke();
+  drawTaperedSegment(targetCtx, hx, hy + headRy * 0.55, s * 0.04 * inflate, nx, ny + s * 0.035, s * 0.056 * inflate);
 
-  // 軀幹（圓潤倒梯形）
-  const [tlx, tly] = pt(p.torsoTopL);
-  const [trx, try_] = pt(p.torsoTopR);
-  const [blx, bly] = pt(p.torsoBotL);
-  const [brx, bry] = pt(p.torsoBotR);
-  targetCtx.lineWidth = s * 0.055 * inflate;
-  targetCtx.beginPath();
-  targetCtx.moveTo(tlx, tly);
-  targetCtx.lineTo(trx, try_);
-  targetCtx.lineTo(brx, bry);
-  targetCtx.lineTo(blx, bly);
-  targetCtx.closePath();
-  targetCtx.fill();
-  targetCtx.stroke();
-
-  // 雙肩連線圓弧
+  // 3) 帶自然腰身與圓潤胸胯弧度的軀幹（二次貝茲曲線）
   const [lsx, lsy] = pt(p.lShoulder);
   const [rsx, rsy] = pt(p.rShoulder);
-  targetCtx.lineWidth = shoulderW;
-  targetCtx.beginPath();
-  targetCtx.moveTo(lsx, lsy);
-  targetCtx.lineTo(rsx, rsy);
-  targetCtx.stroke();
+  const [wlx, wly] = pt(p.waistL);
+  const [wrx, wry] = pt(p.waistR);
+  const [lhix, lhiy] = pt(p.lHip);
+  const [rhix, rhiy] = pt(p.rHip);
+  const padBody = s * 0.022 * (inflate - 1);
 
-  // 左臂與右臂（含手掌圓端）
+  targetCtx.beginPath();
+  targetCtx.moveTo(lsx - padBody, lsy - s * 0.02 * inflate);
+  targetCtx.quadraticCurveTo(nx, ny - s * 0.025 * inflate, rsx + padBody, rsy - s * 0.02 * inflate);
+  targetCtx.quadraticCurveTo(wrx + s * 0.025 * inflate, wry, rhix + s * 0.042 * inflate, rhiy + s * 0.015 * inflate);
+  targetCtx.quadraticCurveTo(
+    (lhix + rhix) * 0.5,
+    (lhiy + rhiy) * 0.5 + s * 0.075 * inflate,
+    lhix - s * 0.042 * inflate,
+    lhiy + s * 0.015 * inflate
+  );
+  targetCtx.quadraticCurveTo(wlx - s * 0.025 * inflate, wly, lsx - padBody, lsy - s * 0.02 * inflate);
+  targetCtx.closePath();
+  targetCtx.fill();
+
+  // 圓潤肩頭補滿
+  const shoulderR = s * 0.062 * inflate;
+  targetCtx.beginPath();
+  targetCtx.arc(lsx, lsy, shoulderR, 0, Math.PI * 2);
+  targetCtx.arc(rsx, rsy, shoulderR, 0, Math.PI * 2);
+  targetCtx.fill();
+
+  // 4) 漸細雙臂（上臂飽滿 -> 手肘圓潤 -> 手腕纖細 -> 橢圓手掌）
   const [lex, ley] = pt(p.lElbow);
   const [lhx, lhy] = pt(p.lHand);
   const [rex, rey] = pt(p.rElbow);
   const [rhx, rhy] = pt(p.rHand);
 
-  targetCtx.lineWidth = armW;
-  targetCtx.beginPath();
-  targetCtx.moveTo(lsx, lsy);
-  targetCtx.lineTo(lex, ley);
-  targetCtx.lineTo(lhx, lhy);
-  targetCtx.stroke();
+  const upperArmR = s * 0.052 * inflate;
+  const elbowR = s * 0.044 * inflate;
+  const wristR = s * 0.036 * inflate;
 
-  targetCtx.beginPath();
-  targetCtx.moveTo(rsx, rsy);
-  targetCtx.lineTo(rex, rey);
-  targetCtx.lineTo(rhx, rhy);
-  targetCtx.stroke();
+  drawTaperedSegment(targetCtx, lsx, lsy, upperArmR, lex, ley, elbowR);
+  drawTaperedSegment(targetCtx, lex, ley, elbowR, lhx, lhy, wristR);
 
-  // 雙腿（含膝蓋與腳掌）
-  const [lhix, lhiy] = pt(p.lHip);
-  const [rhix, rhiy] = pt(p.rHip);
+  drawTaperedSegment(targetCtx, rsx, rsy, upperArmR, rex, rey, elbowR);
+  drawTaperedSegment(targetCtx, rex, rey, elbowR, rhx, rhy, wristR);
+
+  // 自然微展手掌
+  const handR = s * 0.048 * inflate;
+  targetCtx.beginPath();
+  targetCtx.arc(lhx, lhy, handR, 0, Math.PI * 2);
+  targetCtx.arc(rhx, rhy, handR, 0, Math.PI * 2);
+  targetCtx.fill();
+
+  // 5) 漸細雙腿（大腿飽滿 -> 膝蓋圓潤 -> 腳踝俐落 -> 自然腳掌）
   const [lkx, lky] = pt(p.lKnee);
   const [rkx, rky] = pt(p.rKnee);
   const [lfx, lfy] = pt(p.lFoot);
   const [rfx, rfy] = pt(p.rFoot);
+  const [ltx, lty] = pt(p.lToe);
+  const [rtx, rty] = pt(p.rToe);
 
-  targetCtx.lineWidth = legW;
-  targetCtx.beginPath();
-  targetCtx.moveTo(lhix, lhiy);
-  targetCtx.lineTo(lkx, lky);
-  targetCtx.lineTo(lfx, lfy);
-  targetCtx.stroke();
+  const thighR = s * 0.068 * inflate;
+  const kneeR = s * 0.055 * inflate;
+  const ankleR = s * 0.042 * inflate;
 
-  targetCtx.beginPath();
-  targetCtx.moveTo(rhix, rhiy);
-  targetCtx.lineTo(rkx, rky);
-  targetCtx.lineTo(rfx, rfy);
-  targetCtx.stroke();
+  drawTaperedSegment(targetCtx, lhix, lhiy, thighR, lkx, lky, kneeR);
+  drawTaperedSegment(targetCtx, lkx, lky, kneeR, lfx, lfy, ankleR);
+  drawTaperedSegment(targetCtx, lfx, lfy, ankleR * 0.96, ltx, lty, ankleR * 0.78);
 
-  // 手掌略大圓點增加精緻剪影感
-  targetCtx.beginPath();
-  targetCtx.arc(lhx, lhy, armW * 0.56, 0, Math.PI * 2);
-  targetCtx.arc(rhx, rhy, armW * 0.56, 0, Math.PI * 2);
-  targetCtx.fill();
+  drawTaperedSegment(targetCtx, rhix, rhiy, thighR, rkx, rky, kneeR);
+  drawTaperedSegment(targetCtx, rkx, rky, kneeR, rfx, rfy, ankleR);
+  drawTaperedSegment(targetCtx, rfx, rfy, ankleR * 0.96, rtx, rty, ankleR * 0.78);
 
   targetCtx.restore();
 }
@@ -1680,25 +1716,47 @@ function drawWall(wall, isNearest) {
   }
 }
 
-// 繪製日本節目「銀色緊身衣參賽者」造型角色（與牆壁剪影洞 100% 匹配）
-function drawAvatar(poseId) {
+// 銀色緊身衣角色的平滑補間姿勢狀態（消除切換動作時的生硬跳動）
+let smoothedAvatarPose = null;
+
+function lerpAvatarPose(targetPoseId, dt) {
+  const target = getHumanoidPose(targetPoseId);
+  if (!smoothedAvatarPose) {
+    smoothedAvatarPose = structuredClone(target);
+    return smoothedAvatarPose;
+  }
+  const factor = 1 - Math.exp(-dt * 16);
+  smoothedAvatarPose.offsetX += (target.offsetX - smoothedAvatarPose.offsetX) * factor;
+  smoothedAvatarPose.headTilt += ((target.headTilt || 0) - (smoothedAvatarPose.headTilt || 0)) * factor;
+  for (const key of Object.keys(target)) {
+    if (Array.isArray(target[key])) {
+      smoothedAvatarPose[key][0] += (target[key][0] - smoothedAvatarPose[key][0]) * factor;
+      smoothedAvatarPose[key][1] += (target[key][1] - smoothedAvatarPose[key][1]) * factor;
+    }
+  }
+  return smoothedAvatarPose;
+}
+
+// 繪製日本節目「銀色緊身衣參賽者」造型角色（與牆壁剪影洞 100% 匹配，帶平滑過渡與呼吸感）
+function drawAvatar(poseId, dt = 0.016) {
   const w = state.canvasWidth;
   const h = state.canvasHeight;
   const cx = w * 0.5;
-  const cy = h * 0.56;
+  const breatheY = Math.sin(state.studioTime * 4.2) * 2.5;
+  const cy = h * 0.56 + breatheY;
   const rw = w * 0.8;
   const rh = h * 0.72;
 
   const nearest = state.walls.find((wall) => !wall.resolved);
   const matched = nearest && poseId === nearest.poseId;
   const glowColor = matched ? '#00e676' : '#00e5ff';
-  const poseData = getHumanoidPose(poseId);
+  const poseData = lerpAvatarPose(poseId, dt);
   const s = Math.min(rw, rh) * 0.92;
   const ox = poseData.offsetX * rw;
 
   // 腳底舞台聚光燈投影圓影
   ctx.save();
-  const footY = cy + 0.44 * s;
+  const footY = h * 0.56 + 0.44 * s;
   const shadowGrad = ctx.createRadialGradient(cx + ox, footY, 6, cx + ox, footY, s * 0.3);
   shadowGrad.addColorStop(0, matched ? 'rgba(0, 230, 118, 0.45)' : 'rgba(0, 229, 255, 0.38)');
   shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -1714,7 +1772,7 @@ function drawAvatar(poseId) {
   // 外發光輪廓（鎖定時亮綠脈衝）
   ctx.shadowColor = glowColor;
   ctx.shadowBlur = matched ? 30 : 18;
-  paintHumanoidShape(ctx, poseId, rw, rh, 0, 0, 0.96, glowColor);
+  paintHumanoidShape(ctx, poseData, rw, rh, 0, 0, 0.96, glowColor);
 
   // 銀色緊身衣主體（金屬反光漸層）
   ctx.shadowBlur = 0;
@@ -1728,23 +1786,27 @@ function drawAvatar(poseId) {
     suitGrad.addColorStop(0.45, '#b8d7f5');
     suitGrad.addColorStop(1, '#4c6f9c');
   }
-  paintHumanoidShape(ctx, poseId, rw, rh, 0, 0, 0.86, suitGrad);
+  paintHumanoidShape(ctx, poseData, rw, rh, 0, 0, 0.86, suitGrad);
 
-  // 護目鏡光條（超有綜藝特攝參賽者感）
+  // 護目鏡光條（隨頭部微傾，超有綜藝特攝參賽者感）
   const hx = ox + poseData.head[0] * s;
   const hy = poseData.head[1] * s;
   const visorW = s * 0.13;
   const visorH = Math.max(3, s * 0.042);
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(poseData.headTilt || 0);
   ctx.fillStyle = matched ? '#00e676' : '#ffd60a';
   ctx.shadowColor = matched ? '#00e676' : '#ffd60a';
   ctx.shadowBlur = 10;
   ctx.beginPath();
-  ctx.roundRect(hx - visorW * 0.5, hy - visorH * 0.6, visorW, visorH, visorH * 0.5);
+  ctx.roundRect(-visorW * 0.5, -visorH * 0.6, visorW, visorH, visorH * 0.5);
   ctx.fill();
+  ctx.restore();
 
   // 胸口發光能量徽章
   const coreX = ox + poseData.neck[0] * s;
-  const coreY = ((poseData.lShoulder[1] + poseData.torsoBotL[1]) * 0.48) * s;
+  const coreY = ((poseData.lShoulder[1] + poseData.waistL[1]) * 0.55) * s;
   ctx.fillStyle = '#ffffff';
   ctx.shadowColor = '#ffffff';
   ctx.shadowBlur = 10;
@@ -2132,7 +2194,7 @@ function gameLoop(now) {
   if (state.mode === 'camera') {
     drawSkeleton(state.latestLandmarks, nearestMatched);
   } else {
-    drawAvatar(state.activePose);
+    drawAvatar(state.activePose, dt);
   }
 
   drawParticles(dt);
