@@ -42,7 +42,10 @@
           <i class="fa-solid fa-video"></i>
           <span id="modeLabel">體感模式</span>
         </button>
-        <button id="btnSoundToggle" class="icon-circle-btn" type="button" title="音效開關" aria-label="音效開關">
+        <button id="btnFullscreen" class="icon-circle-btn" type="button" title="全螢幕舞台" aria-label="全螢幕舞台">
+          <i id="fullscreenIcon" class="fa-solid fa-expand"></i>
+        </button>
+        <button id="btnSoundToggle" class="icon-circle-btn" type="button" title="音效與節拍開關" aria-label="音效與節拍開關">
           <i id="soundIcon" class="fa-solid fa-volume-high"></i>
         </button>
         <button id="btnHelpToggle" class="icon-circle-btn" type="button" title="玩法說明" aria-label="玩法說明">
@@ -102,6 +105,17 @@
               <i class="fa-solid fa-crosshairs"></i>
               <span id="poseStatusText">調整中</span>
             </div>
+            <div id="nextWallChip" class="next-wall-chip hidden" aria-label="下一面牆預告">
+              <span class="next-kicker">NEXT</span>
+              <i id="nextWallIcon" class="fa-solid fa-arrow-right"></i>
+              <span id="nextWallLabel">右閃</span>
+            </div>
+          </div>
+
+          <!-- FEVER 狂熱連擊徽章 -->
+          <div id="feverBadge" class="fever-badge hidden" aria-live="polite">
+            <i class="fa-solid fa-fire-flame-curved"></i>
+            <span>FEVER x2</span>
           </div>
 
           <!-- 即時倒數 / 判定回饋文字 -->
@@ -207,6 +221,13 @@
                 <i class="fa-solid fa-flag-checkered"></i>
               </div>
               <h2 class="overlay-title">挑戰結束</h2>
+              <div id="rankBadge" class="rank-badge rank-b">
+                <strong id="finalRankLetter" class="rank-letter">B</strong>
+                <div class="rank-meta">
+                  <span id="finalRankTitle" class="rank-title">敏捷挑戰者</span>
+                  <span id="finalDiffLabel" class="rank-diff">標準模式</span>
+                </div>
+              </div>
               <div class="result-grid">
                 <div class="result-item">
                   <i class="fa-solid fa-trophy"></i>
@@ -222,6 +243,11 @@
                   <i class="fa-solid fa-cube"></i>
                   <span class="result-label">通過牆數</span>
                   <strong id="finalCleared" class="result-value">0</strong>
+                </div>
+                <div class="result-item">
+                  <i class="fa-solid fa-bullseye"></i>
+                  <span class="result-label">通過率</span>
+                  <strong id="finalAccuracy" class="result-value">0%</strong>
                 </div>
               </div>
               <p id="newRecordBadge" class="new-record-badge hidden">
@@ -243,7 +269,12 @@
 
         <!-- 觸控／鍵盤模擬按鈕列（適合手機與無攝影機玩家） -->
         <div id="touchControls" class="touch-controls">
-          <div class="pose-pad">
+          <button id="btnTogglePad" class="pad-collapse-bar hidden" type="button" aria-expanded="false">
+            <i class="fa-solid fa-gamepad"></i>
+            <span id="togglePadText">展開鍵盤／觸控備用按鈕</span>
+            <i id="togglePadChevron" class="fa-solid fa-chevron-down"></i>
+          </button>
+          <div id="posePad" class="pose-pad">
             <button class="pad-btn" data-pose="LEFT" type="button">
               <i class="fa-solid fa-arrow-left"></i>
               <span>左閃</span>

@@ -98,6 +98,33 @@ const POSE_CONNECTIONS = [
 ];
 
 const STORAGE_BEST_KEY = 'motion_wall_dodge_best_v1';
+const STORAGE_BEST_MAP_KEY = 'motion_wall_dodge_best_map_v2';
+
+function loadBestScores() {
+  const legacyBest = Number(localStorage.getItem(STORAGE_BEST_KEY) || 0);
+  const defaults = { easy: 0, normal: legacyBest, hard: 0 };
+  try {
+    const raw = localStorage.getItem(STORAGE_BEST_MAP_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    return {
+      easy: Number(parsed?.easy || 0),
+      normal: Math.max(Number(parsed?.normal || 0), legacyBest),
+      hard: Number(parsed?.hard || 0),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function saveBestScores(map) {
+  try {
+    localStorage.setItem(STORAGE_BEST_MAP_KEY, JSON.stringify(map));
+    localStorage.setItem(STORAGE_BEST_KEY, String(Math.max(map.easy, map.normal, map.hard)));
+  } catch {
+    // 忽略隱私模式儲存限制
+  }
+}
 
 // DOM 元素快取
 const dom = {
@@ -114,6 +141,10 @@ const dom = {
   targetTitle: document.getElementById('targetTitle'),
   poseStatusBadge: document.getElementById('poseStatusBadge'),
   poseStatusText: document.getElementById('poseStatusText'),
+  nextWallChip: document.getElementById('nextWallChip'),
+  nextWallIcon: document.getElementById('nextWallIcon'),
+  nextWallLabel: document.getElementById('nextWallLabel'),
+  feverBadge: document.getElementById('feverBadge'),
   feedbackOverlay: document.getElementById('feedbackOverlay'),
   camStatusIcon: document.getElementById('camStatusIcon'),
   camStatusText: document.getElementById('camStatusText'),
@@ -135,17 +166,29 @@ const dom = {
   btnQuitFromPause: document.getElementById('btnQuitFromPause'),
   btnPlayAgain: document.getElementById('btnPlayAgain'),
   btnBackMenu: document.getElementById('btnBackMenu'),
+  rankBadge: document.getElementById('rankBadge'),
+  finalRankLetter: document.getElementById('finalRankLetter'),
+  finalRankTitle: document.getElementById('finalRankTitle'),
+  finalDiffLabel: document.getElementById('finalDiffLabel'),
   finalScore: document.getElementById('finalScore'),
   finalMaxCombo: document.getElementById('finalMaxCombo'),
   finalCleared: document.getElementById('finalCleared'),
+  finalAccuracy: document.getElementById('finalAccuracy'),
   newRecordBadge: document.getElementById('newRecordBadge'),
   btnModeToggle: document.getElementById('btnModeToggle'),
   modeLabel: document.getElementById('modeLabel'),
+  btnFullscreen: document.getElementById('btnFullscreen'),
+  fullscreenIcon: document.getElementById('fullscreenIcon'),
   btnSoundToggle: document.getElementById('btnSoundToggle'),
   soundIcon: document.getElementById('soundIcon'),
   btnHelpToggle: document.getElementById('btnHelpToggle'),
   btnCloseHelp: document.getElementById('btnCloseHelp'),
   helpModal: document.getElementById('helpModal'),
+  touchControls: document.getElementById('touchControls'),
+  btnTogglePad: document.getElementById('btnTogglePad'),
+  togglePadText: document.getElementById('togglePadText'),
+  togglePadChevron: document.getElementById('togglePadChevron'),
+  posePad: document.getElementById('posePad'),
   diffBtns: Array.from(document.querySelectorAll('.diff-btn')),
   padBtns: Array.from(document.querySelectorAll('.pad-btn')),
   mascot: document.getElementById('mascotWidget'),
@@ -158,6 +201,8 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.muted = false;
+    this.bgmTimer = null;
+    this.bgmStep = 0;
   }
 
   ensure() {
@@ -174,6 +219,11 @@ class SoundEngine {
 
   toggleMute() {
     this.muted = !this.muted;
+    if (this.muted) {
+      this.stopBgm();
+    } else if (state.phase === 'playing') {
+      this.startBgm();
+    }
     return this.muted;
   }
 
@@ -197,12 +247,27 @@ class SoundEngine {
     osc.stop(now + duration);
   }
 
+  playLockOn() {
+    this.playTone(740, 0.08, 'sine', 0.09, 988);
+  }
+
   playPass(combo) {
     const pitchBoost = Math.min(combo * 28, 280);
     this.playTone(460 + pitchBoost, 0.14, 'triangle', 0.16, 660 + pitchBoost);
     setTimeout(() => {
       this.playTone(690 + pitchBoost, 0.16, 'sine', 0.14, 920 + pitchBoost);
     }, 65);
+  }
+
+  playFever() {
+    [523, 659, 784, 1046].forEach((freq, i) => {
+      setTimeout(() => this.playTone(freq, 0.16, 'triangle', 0.14), i * 55);
+    });
+  }
+
+  playHeal() {
+    this.playTone(587, 0.14, 'sine', 0.14, 880);
+    setTimeout(() => this.playTone(880, 0.22, 'sine', 0.14, 1175), 90);
   }
 
   playMiss() {
@@ -219,24 +284,67 @@ class SoundEngine {
   }
 
   playGameOver() {
+    this.stopBgm();
     [392, 330, 262, 196].forEach((freq, i) => {
       setTimeout(() => this.playTone(freq, 0.24, 'sawtooth', 0.1), i * 140);
     });
+  }
+
+  // 輕快日本綜藝風格合成節拍（低音量不干擾主音效）
+  startBgm() {
+    if (this.muted || this.bgmTimer) return;
+    this.ensure();
+    const bassLine = [110, 110, 130.8, 146.8, 110, 110, 164.8, 146.8];
+    const leadLine = [440, 0, 523.25, 0, 587.33, 523.25, 659.25, 0];
+
+    const tick = () => {
+      if (this.muted || state.phase !== 'playing') {
+        this.stopBgm();
+        return;
+      }
+      const step = this.bgmStep % 8;
+      // 柔和底鼓與貝斯
+      if (step % 2 === 0) {
+        this.playTone(125, 0.08, 'sine', 0.055, 48);
+      }
+      this.playTone(bassLine[step], 0.11, 'triangle', 0.035);
+      // FEVER 狀態加入清亮合成旋律點綴
+      if (state.fever && leadLine[step] > 0) {
+        this.playTone(leadLine[step], 0.09, 'sine', 0.038);
+      }
+      this.bgmStep += 1;
+      const bpm = Math.min(148, 116 + (state.level - 1) * 4 + (state.fever ? 10 : 0));
+      const intervalMs = Math.round((60 / bpm / 2) * 1000);
+      this.bgmTimer = setTimeout(tick, intervalMs);
+    };
+    tick();
+  }
+
+  stopBgm() {
+    if (this.bgmTimer) {
+      clearTimeout(this.bgmTimer);
+      this.bgmTimer = null;
+    }
   }
 }
 
 const sound = new SoundEngine();
 
 // ---------- 遊戲狀態 ----------
+const bestScoresMap = loadBestScores();
+
 const state = {
   phase: 'menu', // 'menu' | 'countdown' | 'playing' | 'paused' | 'gameover'
   mode: 'keyboard', // 'camera' | 'keyboard'
   difficulty: 'normal',
   score: 0,
-  best: Number(localStorage.getItem(STORAGE_BEST_KEY) || 0),
+  bestByDiff: bestScoresMap,
+  best: bestScoresMap.normal,
   combo: 0,
   maxCombo: 0,
   cleared: 0,
+  missed: 0,
+  fever: false,
   level: 1,
   lives: 3,
   walls: [],
@@ -254,7 +362,9 @@ const state = {
   manualPose: 'NEUTRAL',
   manualPoseHoldUntil: 0,
   cameraPose: 'NEUTRAL',
+  poseHistory: [],
   activePose: 'NEUTRAL',
+  distanceHint: '',
   // 骨架與校準資料
   latestLandmarks: null,
   baseline: null,
@@ -326,7 +436,45 @@ function showFeedback(text, kind = 'good') {
   }, 680);
 }
 
-// ---------- 體感攝影機與 MediaPipe 初始化 ----------
+function setPadCollapsed(collapsed) {
+  const isCamera = state.mode === 'camera';
+  dom.btnTogglePad.classList.toggle('hidden', !isCamera);
+  dom.posePad.classList.toggle('hidden', collapsed);
+  dom.touchControls.classList.toggle('is-collapsed', collapsed);
+  dom.btnTogglePad.setAttribute('aria-expanded', String(!collapsed));
+  dom.togglePadText.textContent = collapsed ? '展開鍵盤／觸控備用按鈕' : '收合鍵盤／觸控備用按鈕';
+  dom.togglePadChevron.className = collapsed ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
+}
+
+function updateFeverUi() {
+  dom.feverBadge.classList.toggle('hidden', !state.fever || state.phase !== 'playing');
+  dom.stageFrame.classList.toggle('fever-active', state.fever && state.phase === 'playing');
+}
+
+function getRankInfo(score, accuracy, cleared) {
+  if (cleared >= 15 && accuracy >= 90) {
+    return { letter: 'S', title: '傳奇閃避王', cls: 'rank-s' };
+  }
+  if (cleared >= 10 && accuracy >= 78) {
+    return { letter: 'A', title: '體感特攝達人', cls: 'rank-a' };
+  }
+  if (cleared >= 5 && accuracy >= 55) {
+    return { letter: 'B', title: '敏捷挑戰者', cls: 'rank-b' };
+  }
+  return { letter: 'C', title: '潛力新秀', cls: 'rank-c' };
+}
+
+function saveCurrentBestIfNeeded() {
+  const prev = state.bestByDiff[state.difficulty] || 0;
+  if (state.score > prev) {
+    state.bestByDiff[state.difficulty] = state.score;
+    state.best = state.score;
+    saveBestScores(state.bestByDiff);
+    return true;
+  }
+  state.best = prev;
+  return false;
+}
 function getFriendlyCameraError(err) {
   if (!window.isSecureContext) {
     return '瀏覽器限制：請透過 https:// 或 http://localhost 開啟頁面（不可直接雙擊本機 HTML 檔），才能使用攝影機體感辨識。';
@@ -471,12 +619,15 @@ async function initCameraAndPose() {
 
     state.mode = 'camera';
     state.baseline = null;
+    state.poseHistory = [];
+    state.distanceHint = '';
     state.lastVideoTime = -1;
     state.lastDetectTime = -1;
     state.poseErrorCount = 0;
     dom.modeLabel.textContent = '體感已開啟';
     dom.btnModeToggle.classList.add('active');
     dom.btnCalibrate.classList.remove('hidden');
+    setPadCollapsed(true);
     if (state.phase === 'menu') {
       dom.startOverlay.classList.add('camera-preview');
       showCameraNotice('攝影機與骨架模型已就緒！站進畫面可看到霓虹骨架，點擊「體感攝影機開始」立即挑戰。');
@@ -509,11 +660,14 @@ function stopCamera() {
   state.latestLandmarks = null;
   state.baseline = null;
   state.cameraPose = 'NEUTRAL';
+  state.poseHistory = [];
+  state.distanceHint = '';
   state.activePose = state.manualPose;
   state.lastVideoTime = -1;
   state.lastDetectTime = -1;
   state.poseErrorCount = 0;
   dom.btnCalibrate.classList.add('hidden');
+  setPadCollapsed(false);
 }
 
 function calibrateBaseline(landmarks) {
@@ -538,21 +692,61 @@ function calibrateBaseline(landmarks) {
   sound.playCountdown(false);
 }
 
-// 依據骨架推論玩家目前姿勢
+// 倒數階段平滑更新站姿基準（讓玩家按開始後有時間退後站定）
+function updateBaselineSmooth(landmarks) {
+  if (!landmarks) return;
+  const ls = landmarks[11];
+  const rs = landmarks[12];
+  const nose = landmarks[0];
+  if (!ls || !rs || !nose) return;
+
+  const cx = 1 - (ls.x + rs.x) * 0.5;
+  const shoulderY = (ls.y + rs.y) * 0.5;
+  const shoulderWidth = Math.max(0.1, Math.abs(ls.x - rs.x));
+
+  if (!state.baseline) {
+    state.baseline = { centerX: cx, shoulderY, noseY: nose.y, shoulderWidth };
+    return;
+  }
+  const alpha = 0.25;
+  state.baseline.centerX += (cx - state.baseline.centerX) * alpha;
+  state.baseline.shoulderY += (shoulderY - state.baseline.shoulderY) * alpha;
+  state.baseline.noseY += (nose.y - state.baseline.noseY) * alpha;
+  state.baseline.shoulderWidth += (shoulderWidth - state.baseline.shoulderWidth) * alpha;
+}
+
+// 依據骨架推論玩家目前姿勢（結合手肘與手腕，並更新距離提醒）
 function classifyCameraPose(landmarks) {
-  if (!landmarks) return 'NEUTRAL';
+  if (!landmarks) {
+    state.distanceHint = '';
+    return 'NEUTRAL';
+  }
   const nose = landmarks[0];
   const ls = landmarks[11];
   const rs = landmarks[12];
+  const le = landmarks[13];
+  const re = landmarks[14];
   const lw = landmarks[15];
   const rw = landmarks[16];
 
-  if (!nose || !ls || !rs) return 'NEUTRAL';
+  if (!nose || !ls || !rs) {
+    state.distanceHint = '';
+    return 'NEUTRAL';
+  }
 
   // 鏡像後 X 座標
   const centerX = 1 - (ls.x + rs.x) * 0.5;
   const shoulderY = (ls.y + rs.y) * 0.5;
   const shoulderWidth = Math.max(0.08, Math.abs(ls.x - rs.x));
+
+  // 偵測玩家與鏡頭的距離是否合適
+  if (shoulderWidth > 0.44) {
+    state.distanceHint = '離鏡頭太近，請稍微退後一步';
+  } else if (shoulderWidth < 0.095) {
+    state.distanceHint = '距離較遠，可稍微走近一點';
+  } else {
+    state.distanceHint = '';
+  }
 
   // 自動建立初始站姿基準
   if (!state.baseline) {
@@ -568,47 +762,78 @@ function classifyCameraPose(landmarks) {
   const shiftX = centerX - base.centerX;
   const dropY = shoulderY - base.shoulderY;
 
-  // 優先檢查雙手動作（舉高 / T 字 / 單手），僅採信可見度足夠的手腕點位
+  // 優先檢查雙手動作（舉高 / T 字 / 單手），僅採信可見度足夠的手腕與手肘點位
   const lwValid = lw && (lw.visibility ?? 1) >= 0.35;
   const rwValid = rw && (rw.visibility ?? 1) >= 0.35;
-  const leftUp = lwValid && lw.y < Math.min(ls.y, nose.y) - shoulderWidth * 0.1;
-  const rightUp = rwValid && rw.y < Math.min(rs.y, nose.y) - shoulderWidth * 0.1;
+  const leValid = le && (le.visibility ?? 1) >= 0.35;
+  const reValid = re && (re.visibility ?? 1) >= 0.35;
+
+  const leftHighThreshold = Math.min(ls.y, nose.y) - shoulderWidth * 0.06;
+  const rightHighThreshold = Math.min(rs.y, nose.y) - shoulderWidth * 0.06;
+  const leftUp = lwValid && lw.y < leftHighThreshold;
+  const rightUp = rwValid && rw.y < rightHighThreshold;
 
   if (leftUp && rightUp) return 'HANDS_UP';
 
+  // T 字展臂：雙腕與雙肘大致在肩膀高度附近，且展開寬度足夠
   if (lwValid && rwValid) {
     const armSpan = Math.abs(lw.x - rw.x);
     const wristsNearShoulder =
-      Math.abs(lw.y - ls.y) < shoulderWidth * 0.55 &&
-      Math.abs(rw.y - rs.y) < shoulderWidth * 0.55;
-    if (wristsNearShoulder && armSpan > shoulderWidth * 2.15) {
+      Math.abs(lw.y - ls.y) < shoulderWidth * 0.65 &&
+      Math.abs(rw.y - rs.y) < shoulderWidth * 0.65;
+    const elbowsSpread = !leValid || !reValid || Math.abs(le.x - re.x) > shoulderWidth * 1.25;
+    if (wristsNearShoulder && elbowsSpread && armSpan > shoulderWidth * 1.88) {
       return 'T_POSE';
     }
   }
 
-  // 因為畫面鏡像，使用者舉左手會在畫面左側（ls 對應使用者左肩）
-  if (leftUp && !rightUp) return 'LEFT_UP';
-  if (rightUp && !leftUp) return 'RIGHT_UP';
+  // 單手高舉（確認另一手沒有同時接近舉高，避免誤判）
+  const leftClearlyDown = !lwValid || lw.y > ls.y - shoulderWidth * 0.05;
+  const rightClearlyDown = !rwValid || rw.y > rs.y - shoulderWidth * 0.05;
+  if (leftUp && rightClearlyDown) return 'LEFT_UP';
+  if (rightUp && leftClearlyDown) return 'RIGHT_UP';
 
   // 檢查蹲下閃避
-  if (dropY > shoulderWidth * 0.42 || nose.y - base.noseY > shoulderWidth * 0.46) {
+  if (dropY > shoulderWidth * 0.38 || nose.y - base.noseY > shoulderWidth * 0.42) {
     return 'DUCK';
   }
 
   // 檢查左右閃避
-  if (shiftX < -shoulderWidth * 0.52 || centerX < 0.34) return 'LEFT';
-  if (shiftX > shoulderWidth * 0.52 || centerX > 0.66) return 'RIGHT';
+  if (shiftX < -shoulderWidth * 0.48 || centerX < 0.34) return 'LEFT';
+  if (shiftX > shoulderWidth * 0.48 || centerX > 0.66) return 'RIGHT';
 
   return 'NEUTRAL';
+}
+
+// 多幀平滑濾波：避免單幀 MediaPipe 雜訊抖動造成瞬間誤判
+function smoothCameraPose(rawPose) {
+  state.poseHistory.push(rawPose);
+  if (state.poseHistory.length > 4) {
+    state.poseHistory.shift();
+  }
+  const counts = {};
+  let bestPose = rawPose;
+  let bestCount = 0;
+  for (const p of state.poseHistory) {
+    counts[p] = (counts[p] || 0) + 1;
+    if (counts[p] > bestCount) {
+      bestCount = counts[p];
+      bestPose = p;
+    }
+  }
+  return bestCount >= 2 ? bestPose : rawPose;
 }
 
 // ---------- 遊戲流程控制 ----------
 function resetGameData() {
   const diff = DIFFICULTY_CONFIG[state.difficulty];
   state.score = 0;
+  state.best = state.bestByDiff[state.difficulty] || 0;
   state.combo = 0;
   state.maxCombo = 0;
   state.cleared = 0;
+  state.missed = 0;
+  state.fever = false;
   state.level = 1;
   state.lives = diff.lives;
   state.walls = [];
@@ -616,14 +841,20 @@ function resetGameData() {
   state.confetti = [];
   state.impactLinesAlpha = 0;
   state.spawnTimer = 0.6;
-  state.countdownTimer = 2.6;
-  state.lastCountdownNum = 4;
+  state.countdownTimer = state.mode === 'camera' ? 3.2 : 2.6;
+  state.lastCountdownNum = 5;
   state.flashAlpha = 0;
+  if (state.mode === 'camera') {
+    // 倒數時重新校準，讓玩家按完「開始」有時間退後站好
+    state.baseline = null;
+  }
+  updateFeverUi();
   updateHud();
 }
 
 async function startGame(preferredMode) {
   sound.ensure();
+  sound.stopBgm();
   showCameraNotice('');
 
   if (preferredMode === 'camera') {
@@ -651,6 +882,8 @@ async function startGame(preferredMode) {
 function togglePause() {
   if (state.phase === 'playing') {
     state.phase = 'paused';
+    sound.stopBgm();
+    updateFeverUi();
     dom.pauseOverlay.classList.remove('hidden');
     dom.pauseIcon.className = 'fa-solid fa-play';
     dom.pauseText.textContent = '繼續';
@@ -660,15 +893,14 @@ function togglePause() {
     dom.pauseIcon.className = 'fa-solid fa-pause';
     dom.pauseText.textContent = '暫停';
     state.lastFrameTime = performance.now();
+    updateFeverUi();
+    sound.startBgm();
   }
 }
 
 function returnToMenu() {
-  // 若本局有刷新最高紀錄，返回選單前先保存
-  if (state.score > state.best) {
-    state.best = state.score;
-    localStorage.setItem(STORAGE_BEST_KEY, String(state.best));
-  }
+  sound.stopBgm();
+  saveCurrentBestIfNeeded();
   state.phase = 'menu';
   stopCamera();
   // 重設本局暫存數據與 HUD 顯示，保留最新最高紀錄
@@ -677,11 +909,14 @@ function returnToMenu() {
   state.combo = 0;
   state.maxCombo = 0;
   state.cleared = 0;
+  state.missed = 0;
+  state.fever = false;
   state.level = 1;
   state.lives = diff.lives;
   state.walls = [];
   state.particles = [];
   state.flashAlpha = 0;
+  updateFeverUi();
   updateHud();
   dom.pauseIcon.className = 'fa-solid fa-pause';
   dom.pauseText.textContent = '暫停';
@@ -696,19 +931,27 @@ function returnToMenu() {
 
 function triggerGameOver() {
   state.phase = 'gameover';
+  state.fever = false;
+  updateFeverUi();
   dom.inGameControls.classList.add('hidden');
   dom.targetBanner.classList.add('hidden');
 
-  const isNewRecord = state.score > state.best;
-  if (isNewRecord) {
-    state.best = state.score;
-    localStorage.setItem(STORAGE_BEST_KEY, String(state.best));
-  }
+  const isNewRecord = saveCurrentBestIfNeeded();
   updateHud();
+
+  const totalWalls = state.cleared + state.missed;
+  const accuracy = totalWalls > 0 ? Math.round((state.cleared / totalWalls) * 100) : 0;
+  const rank = getRankInfo(state.score, accuracy, state.cleared);
+
+  dom.rankBadge.className = `rank-badge ${rank.cls}`;
+  dom.finalRankLetter.textContent = rank.letter;
+  dom.finalRankTitle.textContent = rank.title;
+  dom.finalDiffLabel.textContent = `${DIFFICULTY_CONFIG[state.difficulty].label}模式`;
 
   dom.finalScore.textContent = String(state.score);
   dom.finalMaxCombo.textContent = String(state.maxCombo);
   dom.finalCleared.textContent = String(state.cleared);
+  dom.finalAccuracy.textContent = `${accuracy}%`;
   dom.newRecordBadge.classList.toggle('hidden', !isNewRecord);
   dom.gameOverOverlay.classList.remove('hidden');
   sound.playGameOver();
@@ -733,6 +976,8 @@ function spawnWall() {
     z: 1.0, // 1.0 最遠處 -> 0.0 撞擊線
     speed: diff.baseSpeed + (state.level - 1) * diff.speedGain,
     resolved: false,
+    lockedSoundPlayed: false,
+    lastMatchedAt: 0,
   });
 }
 
@@ -1254,13 +1499,12 @@ function drawWall(wall, isNearest) {
   const bw = Math.max(8, Math.ceil(rw + pad * 2));
   const bh = Math.max(8, Math.ceil(rh + pad * 2));
 
-  // 調整離屏畫布尺寸
-  if (wallBuffer.width !== bw || wallBuffer.height !== bh) {
-    wallBuffer.width = bw;
-    wallBuffer.height = bh;
-  } else {
-    wallCtx.clearRect(0, 0, bw, bh);
+  // 調整離屏畫布尺寸（僅在超出容量時擴充，避免每幀重新配置記憶體）
+  if (wallBuffer.width < bw || wallBuffer.height < bh) {
+    wallBuffer.width = Math.max(wallBuffer.width, bw + 64);
+    wallBuffer.height = Math.max(wallBuffer.height, bh + 64);
   }
+  wallCtx.clearRect(0, 0, bw, bh);
 
   const bcx = bw * 0.5;
   const bcy = bh * 0.5;
@@ -1404,7 +1648,7 @@ function drawWall(wall, isNearest) {
   if (state.mode === 'camera') {
     ctx.globalAlpha = 0.84;
   }
-  ctx.drawImage(wallBuffer, cx - bcx, cy - bcy);
+  ctx.drawImage(wallBuffer, 0, 0, bw, bh, cx - bcx, cy - bcy, bw, bh);
   ctx.restore();
 
   // 6) 牆面頂部綜藝立體貼紙銘牌
@@ -1596,18 +1840,21 @@ function drawDistanceBar() {
   ctx.restore();
 }
 
-// 繪製體感即時霓虹骨架
-function drawSkeleton(landmarks) {
+// 繪製體感即時霓虹骨架（姿勢鎖定時亮綠發光，FEVER 時呈現狂熱金光）
+function drawSkeleton(landmarks, matched = false) {
   if (!landmarks) return;
   const w = state.canvasWidth;
   const h = state.canvasHeight;
 
+  const boneColor = matched ? '#00e676' : state.fever ? '#ffd60a' : '#00f5d4';
+  const jointColor = matched ? '#ffe45e' : state.fever ? '#ff2e88' : '#ff006e';
+
   ctx.save();
-  ctx.lineWidth = 4;
+  ctx.lineWidth = matched ? 6 : 4.2;
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#00f5d4';
-  ctx.shadowColor = '#00f5d4';
-  ctx.shadowBlur = 12;
+  ctx.strokeStyle = boneColor;
+  ctx.shadowColor = boneColor;
+  ctx.shadowBlur = matched ? 22 : 12;
 
   POSE_CONNECTIONS.forEach(([a, b]) => {
     const p1 = landmarks[a];
@@ -1621,13 +1868,15 @@ function drawSkeleton(landmarks) {
   });
 
   // 關節圓點
-  ctx.fillStyle = '#ff006e';
-  ctx.shadowColor = '#ff006e';
+  ctx.fillStyle = jointColor;
+  ctx.shadowColor = jointColor;
+  ctx.shadowBlur = matched ? 16 : 10;
+  const jointRadius = matched ? 7 : 5.5;
   [0, 11, 12, 13, 14, 15, 16, 23, 24].forEach((idx) => {
     const pt = landmarks[idx];
     if (!pt || (pt.visibility ?? 1) < 0.35) return;
     ctx.beginPath();
-    ctx.arc((1 - pt.x) * w, pt.y * h, 5.5, 0, Math.PI * 2);
+    ctx.arc((1 - pt.x) * w, pt.y * h, jointRadius, 0, Math.PI * 2);
     ctx.fill();
   });
 
@@ -1663,7 +1912,8 @@ function updateTargetBanner() {
     dom.targetBanner.classList.add('hidden');
     return;
   }
-  const nearest = state.walls.find((wall) => !wall.resolved);
+  const upcoming = state.walls.filter((wall) => !wall.resolved);
+  const nearest = upcoming[0];
   if (!nearest) {
     dom.targetBanner.classList.add('hidden');
     return;
@@ -1676,6 +1926,17 @@ function updateTargetBanner() {
   dom.targetTitle.textContent = pose.label;
   dom.poseStatusBadge.className = `pose-status-badge ${matched ? 'matched' : 'pending'}`;
   dom.poseStatusText.textContent = matched ? '已鎖定' : '調整中';
+
+  // 顯示下一面牆預告（NEXT）
+  const nextWall = upcoming[1];
+  if (nextWall) {
+    const nextPose = POSES[nextWall.poseId];
+    dom.nextWallIcon.className = nextPose.icon;
+    dom.nextWallLabel.textContent = nextPose.shortLabel;
+    dom.nextWallChip.classList.remove('hidden');
+  } else {
+    dom.nextWallChip.classList.add('hidden');
+  }
 }
 
 // ---------- 主遊戲迴圈 ----------
@@ -1700,13 +1961,22 @@ function gameLoop(now) {
       const result = state.poseLandmarker.detectForVideo(dom.video, ts);
       const landmarks = result.landmarks?.[0] || null;
       state.latestLandmarks = landmarks;
-      state.cameraPose = classifyCameraPose(landmarks);
+      if (state.phase === 'countdown' && landmarks) {
+        // 倒數時持續微調基準站姿，讓玩家有時間退後站好
+        updateBaselineSmooth(landmarks);
+      }
+      const rawPose = classifyCameraPose(landmarks);
+      state.cameraPose = smoothCameraPose(rawPose);
       state.poseErrorCount = 0;
 
       if (landmarks) {
-        const poseInfo = POSES[state.cameraPose];
-        const poseText = poseInfo ? poseInfo.shortLabel : '站立待命';
-        setCamStatus('fa-solid fa-person-rays', `體感追蹤中｜${poseText}`);
+        if (state.distanceHint) {
+          setCamStatus('fa-solid fa-arrows-up-down-left-right', state.distanceHint);
+        } else {
+          const poseInfo = POSES[state.cameraPose];
+          const poseText = poseInfo ? poseInfo.shortLabel : '站立待命';
+          setCamStatus('fa-solid fa-person-rays', `體感追蹤中｜${poseText}`);
+        }
       } else {
         setCamStatus('fa-solid fa-video', '未偵測到人物，請退後並確認光線');
       }
@@ -1723,11 +1993,7 @@ function gameLoop(now) {
   if (state.mode === 'camera') {
     state.activePose = state.cameraPose;
   } else {
-    if (now > state.manualPoseHoldUntil) {
-      state.activePose = state.manualPose;
-    } else {
-      state.activePose = state.manualPose;
-    }
+    state.activePose = state.manualPose;
   }
 
   // 倒數階段
@@ -1737,7 +2003,8 @@ function gameLoop(now) {
     if (countNum !== state.lastCountdownNum && countNum >= 0) {
       state.lastCountdownNum = countNum;
       if (countNum > 0) {
-        showFeedback(String(countNum), 'countdown');
+        const label = state.mode === 'camera' && countNum === 3 ? '3 請退後站好' : String(countNum);
+        showFeedback(label, 'countdown');
         sound.playCountdown(false);
       } else {
         showFeedback('GO!', 'good');
@@ -1746,6 +2013,8 @@ function gameLoop(now) {
     }
     if (state.countdownTimer <= 0) {
       state.phase = 'playing';
+      updateFeverUi();
+      sound.startBgm();
       spawnWall();
     }
   }
@@ -1763,33 +2032,73 @@ function gameLoop(now) {
       state.spawnTimer = dynamicInterval;
     }
 
+    const nearestActive = state.walls.find((w) => !w.resolved);
+
     for (let i = state.walls.length - 1; i >= 0; i--) {
       const wall = state.walls[i];
       wall.z -= wall.speed * dt;
 
+      // 牆壁進入近距離區時紀錄達成時間（寬限判定）與播放一次鎖定音效
+      if (!wall.resolved && wall === nearestActive && state.activePose === wall.poseId) {
+        if (wall.z <= 0.34) {
+          wall.lastMatchedAt = now;
+        }
+        if (!wall.lockedSoundPlayed && wall.z <= 0.72) {
+          wall.lockedSoundPlayed = true;
+          sound.playLockOn();
+        }
+      }
+
       if (!wall.resolved && wall.z <= 0.04) {
         wall.resolved = true;
-        if (state.activePose === wall.poseId) {
+        // 寬限判定：撞擊瞬間符合，或 260ms 內剛達成正確姿勢皆算過關
+        const withinGrace = wall.lastMatchedAt > 0 && now - wall.lastMatchedAt <= 260;
+        if (state.activePose === wall.poseId || withinGrace) {
           // 通過成功
           state.combo += 1;
           state.maxCombo = Math.max(state.maxCombo, state.combo);
           state.cleared += 1;
+          const enteredFever = !state.fever && state.combo >= 5;
+          if (state.combo >= 5) {
+            state.fever = true;
+          }
           const mult = 1 + Math.min(4, Math.floor((state.combo - 1) / 3));
-          state.score += 100 * mult;
+          const feverBonus = state.fever ? 2 : 1;
+          state.score += 100 * mult * feverBonus;
           state.level = 1 + Math.floor(state.cleared / 6);
-          state.flashColor = '#00e676';
+          state.flashColor = state.fever ? '#ffd60a' : '#00e676';
           state.flashAlpha = 0.24;
-          spawnBurst(POSES[wall.poseId].color, 26);
-          spawnConfetti(34);
-          showFeedback(state.combo >= 3 ? `完美連擊 x${state.combo}` : '漂亮通過!', 'good');
-          sound.playPass(state.combo);
+          spawnBurst(POSES[wall.poseId].color, state.fever ? 36 : 26);
+          spawnConfetti(state.fever ? 46 : 34);
+
+          // 連擊達 10 的倍數且未滿血時自動恢復 1 顆心
+          let healed = false;
+          if (state.combo % 10 === 0 && state.lives < diff.lives) {
+            state.lives += 1;
+            healed = true;
+          }
+
+          updateFeverUi();
+          if (healed) {
+            showFeedback('連擊回血 +1 ♥', 'fever');
+            sound.playHeal();
+          } else if (enteredFever) {
+            showFeedback('FEVER! 分數 x2', 'fever');
+            sound.playFever();
+          } else {
+            showFeedback(state.combo >= 3 ? `完美連擊 x${state.combo}` : '漂亮通過!', 'good');
+            sound.playPass(state.combo);
+          }
         } else {
           // 撞牆失敗
           state.combo = 0;
+          state.missed += 1;
+          state.fever = false;
           state.lives -= 1;
           state.flashColor = '#ff3b5c';
           state.flashAlpha = 0.44;
           state.impactLinesAlpha = 0.88;
+          updateFeverUi();
           dom.stageFrame.classList.remove('shake');
           void dom.stageFrame.offsetWidth;
           dom.stageFrame.classList.add('shake');
@@ -1819,8 +2128,9 @@ function gameLoop(now) {
   sortedWalls.forEach((wall) => drawWall(wall, wall === nearestWall));
 
   // 繪製骨架或虛擬角色
+  const nearestMatched = Boolean(nearestWall && state.activePose === nearestWall.poseId);
   if (state.mode === 'camera') {
-    drawSkeleton(state.latestLandmarks);
+    drawSkeleton(state.latestLandmarks, nearestMatched);
   } else {
     drawAvatar(state.activePose);
   }
@@ -1850,7 +2160,39 @@ dom.diffBtns.forEach((btn) => {
     dom.diffBtns.forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     state.difficulty = btn.dataset.diff;
+    state.best = state.bestByDiff[state.difficulty] || 0;
+    updateHud();
   });
+});
+
+dom.btnTogglePad.addEventListener('click', () => {
+  const isCurrentlyCollapsed = dom.posePad.classList.contains('hidden');
+  setPadCollapsed(!isCurrentlyCollapsed);
+});
+
+dom.btnFullscreen.addEventListener('click', async () => {
+  try {
+    if (!document.fullscreenElement) {
+      await dom.stageFrame.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  } catch (err) {
+    console.warn('無法切換全螢幕模式：', err);
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  const isFs = Boolean(document.fullscreenElement);
+  dom.fullscreenIcon.className = isFs ? 'fa-solid fa-compress' : 'fa-solid fa-expand';
+  setTimeout(resizeCanvas, 60);
+});
+
+// 切換分頁或最小化視窗時自動暫停，避免回來直接撞牆扣血
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.phase === 'playing') {
+    togglePause();
+  }
 });
 
 dom.btnStartCamera.addEventListener('click', () => startGame('camera'));
