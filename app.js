@@ -104,8 +104,6 @@ const STORAGE_SETTINGS_KEY = 'motion_wall_dodge_settings_v1';
 const DEFAULT_SETTINGS = {
   showPhotoBtn: true,
   showRecordBtn: true,
-  showWatermarkFb: true,
-  showWatermarkCopyright: true,
   muted: false,
   difficulty: 'normal',
 };
@@ -118,8 +116,6 @@ function loadSettings() {
     return {
       showPhotoBtn: parsed?.showPhotoBtn !== false,
       showRecordBtn: parsed?.showRecordBtn !== false,
-      showWatermarkFb: parsed?.showWatermarkFb !== false,
-      showWatermarkCopyright: parsed?.showWatermarkCopyright !== false,
       muted: Boolean(parsed?.muted),
       difficulty: ['easy', 'normal', 'hard'].includes(parsed?.difficulty) ? parsed.difficulty : 'normal',
     };
@@ -242,6 +238,10 @@ const dom = {
   btnBatchDelete: document.getElementById('btnBatchDelete'),
   batchDeleteText: document.getElementById('batchDeleteText'),
   btnClearAlbum: document.getElementById('btnClearAlbum'),
+  btnBatchShowCopy: document.getElementById('btnBatchShowCopy'),
+  btnBatchHideCopy: document.getElementById('btnBatchHideCopy'),
+  btnBatchShowFb: document.getElementById('btnBatchShowFb'),
+  btnBatchHideFb: document.getElementById('btnBatchHideFb'),
   albumEmpty: document.getElementById('albumEmpty'),
   albumEmptyText: document.getElementById('albumEmptyText'),
   albumGrid: document.getElementById('albumGrid'),
@@ -249,13 +249,14 @@ const dom = {
   btnCloseSettings: document.getElementById('btnCloseSettings'),
   optShowPhotoBtn: document.getElementById('optShowPhotoBtn'),
   optShowRecordBtn: document.getElementById('optShowRecordBtn'),
-  optShowWatermarkFb: document.getElementById('optShowWatermarkFb'),
-  optShowWatermarkCopyright: document.getElementById('optShowWatermarkCopyright'),
   btnResetAllSettings: document.getElementById('btnResetAllSettings'),
   mediaPreviewModal: document.getElementById('mediaPreviewModal'),
   btnClosePreview: document.getElementById('btnClosePreview'),
   previewTitleText: document.getElementById('previewTitleText'),
   previewStage: document.getElementById('previewStage'),
+  previewWmBar: document.getElementById('previewWmBar'),
+  btnPreviewToggleFb: document.getElementById('btnPreviewToggleFb'),
+  btnPreviewToggleCopy: document.getElementById('btnPreviewToggleCopy'),
   btnDownloadPreview: document.getElementById('btnDownloadPreview'),
   btnDeletePreview: document.getElementById('btnDeletePreview'),
   toastBanner: document.getElementById('toastBanner'),
@@ -1168,7 +1169,7 @@ function drawBackgroundTunnel(dt) {
   });
   ctx.restore();
 
-  // 遠方舞台節目拱門 + 跑馬燈泡（Marquee Chase Lights）
+  // 遠方舞臺節目拱門 + 跑馬燈泡（Marquee Chase Lights）
   ctx.save();
   const archW = w * 0.34;
   const archH = h * 0.22;
@@ -1195,7 +1196,7 @@ function drawBackgroundTunnel(dt) {
   }
   ctx.restore();
 
-  // 反光鏡面綜藝舞台跑道
+  // 反光鏡面綜藝舞臺跑道
   const gridSpeed = state.phase === 'playing' ? 0.62 + state.level * 0.08 : 0.22;
   state.gridOffset = (state.gridOffset + dt * gridSpeed) % 1;
 
@@ -1269,7 +1270,7 @@ function drawBackgroundTunnel(dt) {
     ctx.restore();
   }
 
-  // 舞台地平線亮光
+  // 舞臺地平線亮光
   const horizonGrad = ctx.createRadialGradient(vx, vy, 8, vx, vy, w * 0.42);
   const hAlpha = state.mode === 'camera' ? 0.35 : 1;
   horizonGrad.addColorStop(0, `rgba(255, 214, 10, ${0.28 * hAlpha})`);
@@ -1843,7 +1844,7 @@ function drawAvatar(poseId, dt = 0.016) {
   const s = Math.min(rw, rh) * 0.92;
   const ox = poseData.offsetX * rw;
 
-  // 腳底舞台聚光燈投影圓影
+  // 腳底舞臺聚光燈投影圓影
   ctx.save();
   const footY = h * 0.56 + 0.44 * s;
   const shadowGrad = ctx.createRadialGradient(cx + ox, footY, 6, cx + ox, footY, s * 0.3);
@@ -1958,7 +1959,7 @@ function drawImpactLines(dt) {
   state.impactLinesAlpha = Math.max(0, state.impactLinesAlpha - dt * 1.6);
 }
 
-// 繪製舞台下方距離警戒進度條
+// 繪製舞臺下方距離警戒進度條
 function drawDistanceBar() {
   if (state.phase !== 'playing') return;
   const nearest = state.walls.find((wall) => !wall.resolved);
@@ -2331,15 +2332,13 @@ function applySettingsToUi() {
   // 同步設定視窗內的 checkbox 狀態
   dom.optShowPhotoBtn.checked = userSettings.showPhotoBtn;
   dom.optShowRecordBtn.checked = userSettings.showRecordBtn;
-  dom.optShowWatermarkFb.checked = userSettings.showWatermarkFb;
-  dom.optShowWatermarkCopyright.checked = userSettings.showWatermarkCopyright;
 
   // 若正在錄影但使用者把錄影按鈕隱藏，先自動停止並保存錄影
   if (!userSettings.showRecordBtn && mediaState.isRecording) {
     stopRecording();
   }
 
-  // 舞台拍照／錄影按鈕顯示控制（各自獨立）
+  // 舞臺拍照／錄影按鈕顯示控制（各自獨立）
   dom.btnCapturePhoto.classList.toggle('hidden', !userSettings.showPhotoBtn);
   dom.btnToggleRecord.classList.toggle('hidden', !userSettings.showRecordBtn);
   const showCaptureBar = userSettings.showPhotoBtn || userSettings.showRecordBtn;
@@ -2425,6 +2424,9 @@ async function persistAlbumItem(item) {
       id: item.id,
       type: item.type,
       blob: item.blob,
+      cleanBlob: item.cleanBlob || null,
+      showFb: item.showFb !== false,
+      showCopyright: item.showCopyright !== false,
       mimeType: item.mimeType,
       ext: item.ext,
       createdAt: item.createdAt,
@@ -2478,10 +2480,10 @@ function formatTimestamp(ms) {
   return `${hh}:${mm}:${ss}`;
 }
 
-// 在照片與影片上繪製浮水印（「FB粉絲專頁ICON 快樂鯉魚秋老虎」與「Copyright © Liyuchiutiger Gongminshen」分開控制）
-function drawCaptureWatermark(targetCtx, cw, ch) {
-  const showFb = userSettings.showWatermarkFb;
-  const showCopy = userSettings.showWatermarkCopyright;
+// 在照片與影片上繪製浮水印（「FB 符號 + 快樂鯉魚秋老虎」與「Copyright © Liyuchiutiger Gongminshen」分開控制）
+function drawCaptureWatermark(targetCtx, cw, ch, watermarkOpts = null) {
+  const showFb = watermarkOpts ? Boolean(watermarkOpts.showFb) : true;
+  const showCopy = watermarkOpts ? Boolean(watermarkOpts.showCopyright) : true;
   if (!showFb && !showCopy) return;
 
   const scale = Math.max(0.72, Math.min(1.8, cw / 960));
@@ -2556,8 +2558,8 @@ function drawCaptureWatermark(targetCtx, cw, ch) {
   targetCtx.restore();
 }
 
-// 合成舞台目前畫面（體感模式包含等比例鏡像攝影機影像 + 主畫布 + 照片/影片浮水印）
-function renderCompositeFrame(lockSize = false) {
+// 合成舞臺目前畫面（體感模式包含等比例鏡像攝影機影像 + 主畫布 + 照片/影片浮水印）
+function renderCompositeFrame(lockSize = false, watermarkOpts = null) {
   const targetW = dom.canvas.width || state.canvasWidth;
   const targetH = dom.canvas.height || state.canvasHeight;
   if (!lockSize && (captureCanvas.width !== targetW || captureCanvas.height !== targetH)) {
@@ -2603,22 +2605,43 @@ function renderCompositeFrame(lockSize = false) {
   captureCtx.drawImage(dom.canvas, 0, 0, cw, ch);
 
   // 依設定繪製照片／影片浮水印
-  drawCaptureWatermark(captureCtx, cw, ch);
+  drawCaptureWatermark(captureCtx, cw, ch, watermarkOpts);
   return captureCanvas;
 }
 
-function addAlbumItem({ type, blob, mimeType, ext, durationSec = 0 }) {
+// 從純淨照片底圖重新合成指定浮水印版本的 PNG Blob
+async function composePhotoWithWatermark(sourceBlob, showFb, showCopyright) {
+  if (!showFb && !showCopyright) {
+    return sourceBlob;
+  }
+  const bmp = await createImageBitmap(sourceBlob);
+  const offCanvas = document.createElement('canvas');
+  offCanvas.width = bmp.width;
+  offCanvas.height = bmp.height;
+  const offCtx = offCanvas.getContext('2d');
+  offCtx.drawImage(bmp, 0, 0);
+  bmp.close();
+  drawCaptureWatermark(offCtx, offCanvas.width, offCanvas.height, { showFb, showCopyright });
+  return new Promise((resolve) => {
+    offCanvas.toBlob((resBlob) => resolve(resBlob || sourceBlob), 'image/png', 0.95);
+  });
+}
+
+function addAlbumItem({ type, blob, cleanBlob = null, showFb = true, showCopyright = true, mimeType, ext, durationSec = 0 }) {
   const id = `media_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const item = {
     id,
     type,
     blob,
+    cleanBlob,
+    showFb,
+    showCopyright,
     url: URL.createObjectURL(blob),
     mimeType,
     ext,
     createdAt: Date.now(),
     durationSec,
-    mode: state.mode === 'camera' ? '體感模式' : '鍵盤／觸控',
+    mode: state.mode === 'camera' ? '體感' : '鍵盤',
     score: state.score,
   };
   mediaState.items.unshift(item);
@@ -2694,6 +2717,78 @@ function updateAlbumBatchBar() {
 
   dom.batchDeleteText.textContent = `刪除已選 (${selCount})`;
   dom.btnBatchDelete.disabled = selCount === 0;
+
+  const hasSelectedPhoto = mediaState.items.some(
+    (item) => mediaState.selectedIds.has(item.id) && item.type === 'photo'
+  );
+  dom.btnBatchShowCopy.disabled = !hasSelectedPhoto;
+  dom.btnBatchHideCopy.disabled = !hasSelectedPhoto;
+  dom.btnBatchShowFb.disabled = !hasSelectedPhoto;
+  dom.btnBatchHideFb.disabled = !hasSelectedPhoto;
+}
+
+async function toggleSinglePhotoWatermark(id, field) {
+  const item = mediaState.items.find((x) => x.id === id);
+  if (!item || item.type !== 'photo') return;
+  if (!item.cleanBlob) {
+    showToast('舊版照片未保存純淨底圖，無法調整浮水印', 'warn');
+    return;
+  }
+  const nextVal = !(item[field] !== false);
+  item[field] = nextVal;
+  const nextBlob = await composePhotoWithWatermark(item.cleanBlob, item.showFb !== false, item.showCopyright !== false);
+  const oldUrl = item.url;
+  item.blob = nextBlob;
+  item.url = URL.createObjectURL(nextBlob);
+  if (oldUrl) URL.revokeObjectURL(oldUrl);
+  persistAlbumItem(item);
+  renderAlbum();
+  if (mediaState.previewItemId === item.id) {
+    openMediaPreview(item.id);
+  }
+  const label = field === 'showCopyright' ? '版權文字' : '快樂鯉魚秋老虎';
+  showToast(`已${nextVal ? '顯示' : '隱藏'}此照片的${label}`, 'info');
+}
+
+async function batchSetPhotoWatermark(field, value) {
+  const selectedPhotos = mediaState.items.filter(
+    (item) => mediaState.selectedIds.has(item.id) && item.type === 'photo'
+  );
+  if (selectedPhotos.length === 0) {
+    showToast('請先勾選至少一張照片（影片不支援事後更改浮水印）', 'warn');
+    return;
+  }
+
+  let updated = 0;
+  let missingCleanCount = 0;
+  for (const item of selectedPhotos) {
+    if (!item.cleanBlob) {
+      missingCleanCount += 1;
+      continue;
+    }
+    item[field] = value;
+    const nextBlob = await composePhotoWithWatermark(item.cleanBlob, item.showFb, item.showCopyright);
+    const oldUrl = item.url;
+    item.blob = nextBlob;
+    item.url = URL.createObjectURL(nextBlob);
+    if (oldUrl) URL.revokeObjectURL(oldUrl);
+    persistAlbumItem(item);
+    updated += 1;
+    if (mediaState.previewItemId === item.id) {
+      openMediaPreview(item.id);
+    }
+  }
+
+  renderAlbum();
+  const label = field === 'showCopyright' ? '版權文字' : '粉專浮水印';
+  const action = value ? '顯示' : '隱藏';
+  if (updated > 0 && missingCleanCount === 0) {
+    showToast(`已批次${action} ${updated} 張照片的${label}`, 'success');
+  } else if (updated > 0) {
+    showToast(`已更新 ${updated} 張照片（另有 ${missingCleanCount} 張舊照片無底圖無法重繪）`, 'info');
+  } else {
+    showToast('舊版照片未保存純淨底圖，無法重新調整浮水印', 'warn');
+  }
 }
 
 function toggleAlbumSelection(id) {
@@ -2772,6 +2867,10 @@ function openMediaPreview(id) {
     img.src = item.url;
     img.alt = '相簿照片預覽';
     dom.previewStage.appendChild(img);
+
+    dom.previewWmBar.classList.remove('hidden');
+    dom.btnPreviewToggleFb.classList.toggle('active', item.showFb !== false);
+    dom.btnPreviewToggleCopy.classList.toggle('active', item.showCopyright !== false);
   } else {
     const video = document.createElement('video');
     video.src = item.url;
@@ -2779,6 +2878,8 @@ function openMediaPreview(id) {
     video.autoplay = true;
     video.playsInline = true;
     dom.previewStage.appendChild(video);
+
+    dom.previewWmBar.classList.add('hidden');
   }
   dom.mediaPreviewModal.classList.remove('hidden');
 }
@@ -2790,6 +2891,7 @@ function closeMediaPreview() {
     activeVideo.src = '';
   }
   dom.previewStage.innerHTML = '';
+  dom.previewWmBar.classList.add('hidden');
   mediaState.previewItemId = null;
   dom.mediaPreviewModal.classList.add('hidden');
 }
@@ -2809,7 +2911,7 @@ function renderAlbum() {
 
   if (totalCount === 0) {
     dom.albumEmptyText.textContent =
-      '尚未有拍照或錄影作品。點擊舞台上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與批次下載！';
+      '尚未有拍照或錄影作品。點擊舞臺上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與批次下載！';
     dom.albumEmpty.classList.remove('hidden');
     dom.albumGrid.classList.add('hidden');
     dom.albumGrid.innerHTML = '';
@@ -2885,10 +2987,37 @@ function renderAlbum() {
 
     const meta = document.createElement('div');
     meta.className = 'album-meta';
+    const shortMode = item.mode.includes('體感') ? '體感' : '鍵盤';
     meta.innerHTML = `
-      <span class="album-time">${formatTimestamp(item.createdAt)} · ${item.mode}</span>
+      <span class="album-meta-left">
+        <span class="album-time">${formatTimestamp(item.createdAt)}</span>
+        <span class="album-mode-pill">${shortMode}</span>
+      </span>
       <span class="album-size">${formatBytes(item.blob.size)}</span>
     `;
+
+    // 照片卡片提供單張浮水印開關（可單張決定，也可以透過上方批次設定）
+    let singleWmRow = null;
+    if (item.type === 'photo') {
+      singleWmRow = document.createElement('div');
+      singleWmRow.className = 'single-wm-row';
+
+      const btnFb = document.createElement('button');
+      btnFb.type = 'button';
+      btnFb.className = `single-wm-btn${item.showFb !== false ? ' active' : ''}`;
+      btnFb.title = '單張切換快樂鯉魚秋老虎浮水印';
+      btnFb.innerHTML = '<i class="fa-brands fa-facebook fb-mini-icon"></i><span>粉專</span>';
+      btnFb.addEventListener('click', () => toggleSinglePhotoWatermark(item.id, 'showFb'));
+
+      const btnCopy = document.createElement('button');
+      btnCopy.type = 'button';
+      btnCopy.className = `single-wm-btn${item.showCopyright !== false ? ' active' : ''}`;
+      btnCopy.title = '單張切換版權文字';
+      btnCopy.innerHTML = '<i class="fa-regular fa-copyright"></i><span>版權</span>';
+      btnCopy.addEventListener('click', () => toggleSinglePhotoWatermark(item.id, 'showCopyright'));
+
+      singleWmRow.append(btnFb, btnCopy);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'album-card-actions';
@@ -2915,7 +3044,11 @@ function renderAlbum() {
     btnDel.addEventListener('click', () => deleteAlbumItem(item.id));
 
     actions.append(btnView, btnSave, btnDel);
-    card.append(thumbBtn, meta, actions);
+    if (singleWmRow) {
+      card.append(thumbBtn, meta, singleWmRow, actions);
+    } else {
+      card.append(thumbBtn, meta, actions);
+    }
     frag.appendChild(card);
   });
 
@@ -2948,7 +3081,7 @@ async function initAlbum() {
   renderAlbum();
 }
 
-function capturePhoto() {
+async function capturePhoto() {
   sound.ensure();
   sound.playShutter();
 
@@ -2957,24 +3090,33 @@ function capturePhoto() {
   void dom.shutterFlash.offsetWidth;
   dom.shutterFlash.classList.add('active');
 
-  const canvasEl = renderCompositeFrame(mediaState.isRecording);
-  canvasEl.toBlob(
-    (blob) => {
-      if (!blob) {
-        showToast('拍照失敗，請再試一次', 'warn');
-        return;
-      }
-      addAlbumItem({
-        type: 'photo',
-        blob,
-        mimeType: 'image/png',
-        ext: 'png',
-      });
-      showToast('已拍照並放入精彩相簿區！', 'success');
-    },
-    'image/png',
-    0.95
-  );
+  const showFb = true;
+  const showCopyright = true;
+
+  // 先擷取純淨無浮水印底圖，以便日後在相簿單張或批次切換浮水印
+  const cleanCanvas = renderCompositeFrame(mediaState.isRecording, {
+    showFb: false,
+    showCopyright: false,
+  });
+  const cleanBlob = await new Promise((resolve) => {
+    cleanCanvas.toBlob((b) => resolve(b), 'image/png', 0.95);
+  });
+  if (!cleanBlob) {
+    showToast('拍照失敗，請再試一次', 'warn');
+    return;
+  }
+
+  const finalBlob = await composePhotoWithWatermark(cleanBlob, showFb, showCopyright);
+  addAlbumItem({
+    type: 'photo',
+    blob: finalBlob,
+    cleanBlob,
+    showFb,
+    showCopyright,
+    mimeType: 'image/png',
+    ext: 'png',
+  });
+  showToast('已拍照並放入精彩相簿區！', 'success');
 }
 
 function pickSupportedVideoMime() {
@@ -3067,6 +3209,8 @@ function startRecording() {
       addAlbumItem({
         type: 'video',
         blob,
+        showFb: true,
+        showCopyright: true,
         mimeType: actualMime,
         ext,
         durationSec,
@@ -3137,6 +3281,10 @@ dom.btnSelectAllAlbum.addEventListener('click', toggleSelectAllVisibleAlbum);
 dom.btnBatchDownload.addEventListener('click', batchDownloadSelected);
 dom.btnBatchDelete.addEventListener('click', batchDeleteSelected);
 dom.btnClearAlbum.addEventListener('click', clearAllAlbumItems);
+dom.btnBatchShowCopy.addEventListener('click', () => batchSetPhotoWatermark('showCopyright', true));
+dom.btnBatchHideCopy.addEventListener('click', () => batchSetPhotoWatermark('showCopyright', false));
+dom.btnBatchShowFb.addEventListener('click', () => batchSetPhotoWatermark('showFb', true));
+dom.btnBatchHideFb.addEventListener('click', () => batchSetPhotoWatermark('showFb', false));
 
 // 相簿燈箱控制
 dom.btnClosePreview.addEventListener('click', closeMediaPreview);
@@ -3152,6 +3300,16 @@ dom.btnDeletePreview.addEventListener('click', () => {
     deleteAlbumItem(mediaState.previewItemId);
   }
 });
+dom.btnPreviewToggleFb.addEventListener('click', () => {
+  if (mediaState.previewItemId) {
+    toggleSinglePhotoWatermark(mediaState.previewItemId, 'showFb');
+  }
+});
+dom.btnPreviewToggleCopy.addEventListener('click', () => {
+  if (mediaState.previewItemId) {
+    toggleSinglePhotoWatermark(mediaState.previewItemId, 'showCopyright');
+  }
+});
 
 // 設定面板開關與分開控制
 dom.btnSettingsToggle.addEventListener('click', () => dom.settingsModal.classList.remove('hidden'));
@@ -3162,8 +3320,6 @@ dom.settingsModal.addEventListener('click', (e) => {
 
 dom.optShowPhotoBtn.addEventListener('change', (e) => updateSetting('showPhotoBtn', e.target.checked));
 dom.optShowRecordBtn.addEventListener('change', (e) => updateSetting('showRecordBtn', e.target.checked));
-dom.optShowWatermarkFb.addEventListener('change', (e) => updateSetting('showWatermarkFb', e.target.checked));
-dom.optShowWatermarkCopyright.addEventListener('change', (e) => updateSetting('showWatermarkCopyright', e.target.checked));
 dom.btnResetAllSettings.addEventListener('click', resetAllSettings);
 
 dom.btnTogglePad.addEventListener('click', () => {

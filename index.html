@@ -13,7 +13,7 @@
   <!-- Font Awesome 6 圖示庫（全站統一使用） -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
 
-  <link rel="stylesheet" href="style.css?v=20261231e" />
+  <link rel="stylesheet" href="style.css?v=20261231g" />
 </head>
 <body>
   <!-- 背景裝飾光暈 -->
@@ -49,7 +49,7 @@
         <button id="btnSettingsToggle" class="icon-circle-btn" type="button" title="顯示與系統設定" aria-label="顯示與系統設定">
           <i class="fa-solid fa-sliders"></i>
         </button>
-        <button id="btnFullscreen" class="icon-circle-btn" type="button" title="全螢幕舞台" aria-label="全螢幕舞台">
+        <button id="btnFullscreen" class="icon-circle-btn" type="button" title="全螢幕舞臺" aria-label="全螢幕舞臺">
           <i id="fullscreenIcon" class="fa-solid fa-expand"></i>
         </button>
         <button id="btnSoundToggle" class="icon-circle-btn" type="button" title="音效與節拍開關" aria-label="音效與節拍開關">
@@ -91,7 +91,7 @@
         </div>
       </section>
 
-      <!-- 遊戲舞台容器 -->
+      <!-- 遊戲舞臺容器 -->
       <section class="stage-wrapper">
         <div id="stageFrame" class="stage-frame">
           <!-- 視訊層（鏡像顯示，僅體感模式使用） -->
@@ -398,7 +398,7 @@
           </li>
           <li>
             <i class="fa-solid fa-person-rays"></i>
-            <span><strong>站姿校準：</strong>體感模式下可隨時點擊舞台右上角「校準」按鈕，重新紀錄你的自然站立位置與肩寬。</span>
+            <span><strong>站姿校準：</strong>體感模式下可隨時點擊舞臺右上角「校準」按鈕，重新紀錄你的自然站立位置與肩寬。</span>
           </li>
           <li>
             <i class="fa-solid fa-fire"></i>
@@ -442,26 +442,6 @@
           </label>
         </div>
 
-        <div class="settings-group">
-          <h3 class="settings-group-title"><i class="fa-solid fa-stamp"></i> 照片／影片浮水印顯示控制（可分開決定）</h3>
-          <label class="toggle-row">
-            <span class="toggle-label">
-              <i class="fa-brands fa-facebook fb-brand-icon" aria-hidden="true"></i>
-              <span>快樂鯉魚秋老虎</span>
-            </span>
-            <input id="optShowWatermarkFb" class="toggle-input" type="checkbox" checked />
-            <span class="toggle-switch" aria-hidden="true"></span>
-          </label>
-          <label class="toggle-row">
-            <span class="toggle-label">
-              <i class="fa-regular fa-copyright"></i>
-              <span>Copyright © Liyuchiutiger Gongminshen</span>
-            </span>
-            <input id="optShowWatermarkCopyright" class="toggle-input" type="checkbox" checked />
-            <span class="toggle-switch" aria-hidden="true"></span>
-          </label>
-        </div>
-
         <div class="settings-footer-actions">
           <button id="btnResetAllSettings" class="btn-reset-settings" type="button">
             <i class="fa-solid fa-rotate-left"></i>
@@ -487,39 +467,60 @@
         </div>
 
         <div id="albumToolbar" class="album-toolbar hidden">
-          <div class="album-filter-group" role="tablist" aria-label="相簿類型篩選">
-            <button class="album-filter-btn active" data-album-filter="all" type="button">全部</button>
-            <button class="album-filter-btn" data-album-filter="photo" type="button">
-              <i class="fa-solid fa-camera"></i> 照片
-            </button>
-            <button class="album-filter-btn" data-album-filter="video" type="button">
-              <i class="fa-solid fa-video"></i> 影片
-            </button>
+          <div class="album-toolbar-row">
+            <div class="album-filter-group" role="tablist" aria-label="相簿類型篩選">
+              <button class="album-filter-btn active" data-album-filter="all" type="button">全部</button>
+              <button class="album-filter-btn" data-album-filter="photo" type="button">
+                <i class="fa-solid fa-camera"></i> 照片
+              </button>
+              <button class="album-filter-btn" data-album-filter="video" type="button">
+                <i class="fa-solid fa-video"></i> 影片
+              </button>
+            </div>
+            <div class="album-batch-group">
+              <button id="btnSelectAllAlbum" class="album-tool-btn" type="button">
+                <i class="fa-regular fa-square-check"></i>
+                <span id="selectAllText">全選</span>
+              </button>
+              <button id="btnBatchDownload" class="album-tool-btn primary" type="button" disabled>
+                <i class="fa-solid fa-download"></i>
+                <span id="batchDownloadText">批次下載 (0)</span>
+              </button>
+              <button id="btnBatchDelete" class="album-tool-btn danger" type="button" disabled>
+                <i class="fa-solid fa-trash-can"></i>
+                <span id="batchDeleteText">刪除已選 (0)</span>
+              </button>
+              <button id="btnClearAlbum" class="album-tool-btn danger-ghost" type="button" title="清空相簿">
+                <i class="fa-solid fa-broom"></i>
+                <span>清空</span>
+              </button>
+            </div>
           </div>
-          <div class="album-batch-group">
-            <button id="btnSelectAllAlbum" class="album-tool-btn" type="button">
-              <i class="fa-regular fa-square-check"></i>
-              <span id="selectAllText">全選</span>
-            </button>
-            <button id="btnBatchDownload" class="album-tool-btn primary" type="button" disabled>
-              <i class="fa-solid fa-download"></i>
-              <span id="batchDownloadText">批次下載 (0)</span>
-            </button>
-            <button id="btnBatchDelete" class="album-tool-btn danger" type="button" disabled>
-              <i class="fa-solid fa-trash-can"></i>
-              <span id="batchDeleteText">刪除已選 (0)</span>
-            </button>
-            <button id="btnClearAlbum" class="album-tool-btn danger-ghost" type="button" title="清空相簿">
-              <i class="fa-solid fa-broom"></i>
-              <span>清空</span>
-            </button>
+
+          <div class="album-toolbar-row batch-wm-row">
+            <span class="batch-wm-heading">
+              <i class="fa-solid fa-stamp"></i>
+              <span>批次設定已選照片浮水印：</span>
+            </span>
+            <div class="batch-wm-controls">
+              <div class="batch-wm-pair" role="group" aria-label="批次版權文字顯示設定">
+                <span class="batch-wm-label"><i class="fa-regular fa-copyright"></i> 版權文字</span>
+                <button id="btnBatchShowCopy" class="batch-wm-btn" type="button" disabled>顯示</button>
+                <button id="btnBatchHideCopy" class="batch-wm-btn" type="button" disabled>隱藏</button>
+              </div>
+              <div class="batch-wm-pair" role="group" aria-label="批次粉專名稱顯示設定">
+                <span class="batch-wm-label"><i class="fa-brands fa-facebook fb-mini-icon"></i> 快樂鯉魚秋老虎</span>
+                <button id="btnBatchShowFb" class="batch-wm-btn" type="button" disabled>顯示</button>
+                <button id="btnBatchHideFb" class="batch-wm-btn" type="button" disabled>隱藏</button>
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="album-modal-body">
           <div id="albumEmpty" class="album-empty">
             <i class="fa-solid fa-camera-retro"></i>
-            <p id="albumEmptyText">尚未有拍照或錄影作品。點擊舞台上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與批次下載！</p>
+            <p id="albumEmptyText">尚未有拍照或錄影作品。點擊舞臺上的「拍照」或「錄影」後，檔案會先保存在這裡方便預覽與批次下載！</p>
           </div>
           <div id="albumGrid" class="album-grid hidden"></div>
         </div>
@@ -537,6 +538,17 @@
           <span id="previewTitleText">作品預覽</span>
         </h2>
         <div id="previewStage" class="preview-stage"></div>
+        <div id="previewWmBar" class="preview-wm-bar hidden">
+          <span class="preview-wm-title"><i class="fa-solid fa-stamp"></i> 單張浮水印顯示：</span>
+          <button id="btnPreviewToggleFb" class="single-wm-btn" type="button">
+            <i class="fa-brands fa-facebook fb-mini-icon"></i>
+            <span>快樂鯉魚秋老虎</span>
+          </button>
+          <button id="btnPreviewToggleCopy" class="single-wm-btn" type="button">
+            <i class="fa-regular fa-copyright"></i>
+            <span>版權文字</span>
+          </button>
+        </div>
         <div class="preview-modal-actions">
           <button id="btnDownloadPreview" class="btn-primary" type="button">
             <i class="fa-solid fa-download"></i>
@@ -578,6 +590,6 @@
   </div>
 
   <!-- 主遊戲腳本 -->
-  <script type="module" src="app.js?v=20261231e"></script>
+  <script type="module" src="app.js?v=20261231g"></script>
 </body>
 </html>
